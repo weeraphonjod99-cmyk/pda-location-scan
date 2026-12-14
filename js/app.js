@@ -1,7 +1,7 @@
 // ======================= PDA Location Scan — หน้าจอหลัก =======================
 // ใช้กับ Zebra DataWedge แบบ Keystroke output + ENTER: ค่าที่สแกนจะถูก "พิมพ์" ลงช่องสแกนแล้วกด Enter ให้เอง
 
-var APP_VERSION = '20261214-2202'; // ตั้งโดย tools/bump-version.py
+var APP_VERSION = '20261214-2213'; // ตั้งโดย tools/bump-version.py
 var MAX_RECENT = 200;
 var SYNC_BATCH = 20;
 
@@ -2272,7 +2272,7 @@ function openLocationPicker(opts) {
   var zones = Object.keys(LOC_TREE);
   var st = { zone: cur ? cur[1] : zones[0], rack: cur ? cur[2] : null, q: '' };
   openModal('<h3>' + esc(opts && opts.title || 'เลือก Location') + '</h3>' +
-    '<input id="locQ" class="field" placeholder="พิมพ์ค้นหา เช่น CO-01-05" autocomplete="off">' +
+    '<input id="locQ" class="field" placeholder="พิมพ์ค้นหา เช่น CR-01-05" autocomplete="off">' +
     '<div id="locBody"></div>' +
     '<div class="actions"><button class="btn" id="mCancel">ปิด</button></div>');
   $('mCancel').onclick = closeModal;
@@ -2297,7 +2297,7 @@ function openLocationPicker(opts) {
       html = hits.length ? '<div class="grid">' + hits.map(function (c) { return btn(c, c); }).join('') + '</div>' : '<div class="muted pad">ไม่พบ</div>';
     } else {
       html += '<div class="seg">' + zones.map(function (z) { return '<button data-zone="' + z + '" class="' + (z === st.zone ? 'active' : '') + '">' + z + '</button>'; }).join('') + '</div>';
-      var racks = Object.keys(LOC_TREE[st.zone] || {});
+      var racks = Object.keys(LOC_TREE[st.zone] || {}).sort();
       html += '<div class="seg">' + racks.map(function (r) { return '<button data-rack="' + r + '" class="' + (r === st.rack ? 'active' : '') + '">' + st.zone + '-' + r + '</button>'; }).join('') + '</div>';
       if (st.rack && LOC_TREE[st.zone][st.rack]) {
         html += '<div class="grid">' + LOC_TREE[st.zone][st.rack].map(function (c) { return btn(c, c.split('-').slice(2).join('-')); }).join('') + '</div>';

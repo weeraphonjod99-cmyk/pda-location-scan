@@ -7,7 +7,7 @@
 
 
 // ช่องที่ไม่มีอยู่จริงแล้ว (ถูกรวมเข้าแถวอื่น) — เลือก/สแกน/บันทึกไม่ได้
-var LOCKED_LOC_PREFIXES = ['CH-01-', 'CG-01-', 'CE-01-', 'CI-01-'];
+var LOCKED_LOC_PREFIXES = [];
 function locLocked(loc) {
   var t = String(loc || '').toUpperCase();
   return LOCKED_LOC_PREFIXES.some(function (p) { return t.indexOf(p) === 0; });

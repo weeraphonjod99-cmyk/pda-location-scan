@@ -1920,9 +1920,9 @@ window.I18N_DICT = {
 "Difference (latest − Kingdee",
 "差异（最新 − Kingdee"
 ],
-"พิมพ์ค้นหา เช่น CO-01-05": [
-"Search, e.g. CO-01-05",
-"搜索，如 CO-01-05"
+"พิมพ์ค้นหา เช่น CR-01-05": [
+"Search, e.g. CR-01-05",
+"搜索，如 CR-01-05"
 ],
 "ยังไม่มีข้อมูลอายุในช่อง": [
 "No bin age data yet",
