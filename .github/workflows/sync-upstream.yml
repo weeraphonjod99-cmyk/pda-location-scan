@@ -1,0 +1,44 @@
+# ดึงฟังก์ชันใหม่จากแอปต้นฉบับ (jrh91234/pda-location-scan) ทุกชั่วโมง แต่เก็บค่าของเราไว้
+# Pull new features from the original app every hour, keeping our own settings (tools/apply-local.py).
+name: Sync features from upstream
+
+on:
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  actions: write
+  pages: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Sync
+        id: sync
+        run: tools/sync-upstream.sh
+      - name: Push
+        if: steps.sync.outputs.changed == 'true'
+        run: git push origin HEAD:main
+      - name: Rebuild GitHub Pages
+        if: steps.sync.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/${{ github.repository }}/pages/builds" || echo "Pages will rebuild on its own"
+      - name: Deploy Apps Script
+        if: steps.sync.outputs.changed == 'true' && steps.sync.outputs.appscript == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run deploy-appscript.yml --ref main
