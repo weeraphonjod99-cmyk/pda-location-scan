@@ -24,7 +24,12 @@ function scrapTypes() { // ประเภทมาตรฐาน + ที่�
   return out;
 }
 // ข้อมูลสำหรับระบบรูป (openPhotos ใช้ scan_id / part_code / location / photos ของ row)
-function scrapDecorate(r) { r.scan_id = r.pallet_id; r.part_code = 'พาเลท ' + r.pallet_id; r.location = ''; r.photos = r.photos || []; return r; }
+function scrapDecorate(r) {
+  r.scan_id = r.pallet_id; r.part_code = 'พาเลท ' + r.pallet_id; r.location = ''; r.photos = r.photos || [];
+  // รูปที่ยังรอส่งขึ้นเซิร์ฟเวอร์ → ยังแสดงในพาเลท (โหลดรายการใหม่แล้วไม่หาย)
+  (S.photoQueue || []).forEach(function (q) { if (q.scan_id === r.pallet_id && r.photos.indexOf(q.photo_id) < 0) r.photos.push(q.photo_id); });
+  return r;
+}
 function scrapRowOf(id) { return SC.data && SC.data.rows.filter(function (x) { return x.pallet_id === id; })[0] || null; }
 function scrapStTag(st) { var s = SCRAP_ST[st] || SCRAP_ST.stock; return '<span class="tag ' + s[1] + '">' + s[0] + '</span>'; }
 
@@ -258,9 +263,29 @@ function openScrapCreate() {
     '<label>น้ำหนัก (kg) <span class="muted small">— ยังไม่ชั่ง เว้นว่างไว้ก่อนได้</span></label>' +
     '<input id="scKg" class="field big" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0.00">' +
     '<label>หมายเหตุ</label><input id="scNote" class="field" autocomplete="off">' +
+    '<label>รูปถ่าย <span class="muted small">(ถ้ามี — แนบให้อัตโนมัติหลังสร้างพาเลท)</span></label>' +
+    '<div id="scNewPh" class="photo-grid"></div>' +
+    '<div class="actions wrap"><button type="button" class="btn" id="scNewCam">📷 ถ่ายรูป</button><button type="button" class="btn" id="scNewGal">🖼 เลือกจากเครื่อง</button></div>' +
     '<div class="actions"><button class="btn" id="mCancel">ยกเลิก</button><button class="btn primary" id="mOk">สร้างพาเลท</button></div>');
   bindTypeSeg(); bindDeptSelect();
-  $('mCancel').onclick = closeModal;
+  // รูปที่ถ่ายก่อนกดสร้าง: เก็บไฟล์ไว้ก่อน (ยังไม่มีเลขพาเลท) แล้วแนบเข้าพาเลทหลังสร้างสำเร็จ
+  var newFiles = [], newUrls = [];
+  function freeUrls() { newUrls.forEach(function (u) { try { URL.revokeObjectURL(u); } catch (e) {} }); newUrls = []; }
+  function drawNewPh() {
+    freeUrls();
+    $('scNewPh').innerHTML = newFiles.map(function (f, i) {
+      var u = URL.createObjectURL(f); newUrls.push(u);
+      return '<div class="photo"><img src="' + u + '" alt=""><button type="button" class="pdel" data-scnpdel="' + i + '" aria-label="ลบรูป">✕</button></div>';
+    }).join('');
+    Array.prototype.forEach.call($('scNewPh').querySelectorAll('[data-scnpdel]'), function (b) {
+      b.onclick = function () { newFiles.splice(Number(b.getAttribute('data-scnpdel')), 1); drawNewPh(); };
+    });
+    $('scNewCam').textContent = newFiles.length ? '📷 ถ่ายเพิ่ม (' + newFiles.length + ' รูป)' : '📷 ถ่ายรูป';
+  }
+  function addNew(list) { if (!$('scNewPh')) return; newFiles = newFiles.concat(list); drawNewPh(); }
+  $('scNewCam').onclick = function () { pickPhotoFiles(true, addNew); };
+  $('scNewGal').onclick = function () { pickPhotoFiles(false, addNew); };
+  $('mCancel').onclick = function () { freeUrls(); closeModal(); };
   var clientId = uid(); // กดซ้ำ / เน็ตกระตุก → เซิร์ฟเวอร์ไม่สร้างพาเลทซ้ำ
   $('mOk').onclick = function () {
     var kg = $('scKg').value.trim();
@@ -274,8 +299,12 @@ function openScrapCreate() {
       storeJson('pda_scrap_last', { type: p.scrap_type, source: p.source, dept: p.department });
       beep(true);
       scrapDecorate(rec);
-      if (S.view === 'scrap') loadScrap(); else SC.data = null;
-      openScrapDetail(rec, true);
+      var files = newFiles.slice(); newFiles = []; freeUrls();
+      var attach = files.length ? (btn.textContent = 'กำลังแนบรูป…', addPhotos(rec.pallet_id, files, rec)) : Promise.resolve();
+      attach.then(function () {
+        if (S.view === 'scrap') loadScrap(); else SC.data = null;
+        openScrapDetail(rec, true);
+      });
     }, function (err) { beep(false); btn.disabled = false; btn.textContent = 'สร้างพาเลท'; toast(err.message, 3500); });
   };
 }

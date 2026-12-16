@@ -23,7 +23,7 @@ const API_ACTIONS = { ping: ping, getTagCountSummary: getTagCountSummary, outSca
   uploadPhoto: uploadPhoto, getPhoto: getPhoto, getScanPhotos: getScanPhotos, deletePhoto: deletePhoto,
   getCountState: getCountState, getCountSync: getCountSync, getTagActive: getTagActive, getPartKeywords: getPartKeywords, addPartKeywords: addPartKeywords, deletePartKeyword: deletePartKeyword, adminSplitPass: adminSplitPass, adminMoveLocPrefix: adminMoveLocPrefix, adminMoveCountScans: adminMoveCountScans, activateTag: activateTag, setTagActPhoto: setTagActPhoto, setCountAdopt: setCountAdopt, adminDeleteCountScans: adminDeleteCountScans, adminEditCountScans: adminEditCountScans, adminTransferCountToMap: adminTransferCountToMap, adminRestoreXferRemoved: adminRestoreXferRemoved, setCountRound: setCountRound, setCountBase: setCountBase, markBinCounted: markBinCounted, getKingdeeMoves: getKingdeeMoves, getBinAges: getBinAges,
   saveCountScans: saveCountScans, getCountScans: getCountScans, listCountRounds: listCountRounds, deleteCountRound: deleteCountRound, deleteCountScan: deleteCountScan, repairDeletedClosures: repairDeletedClosures, updateCountQty: updateCountQty, updateCountNote: updateCountNote, updateCountLocation: updateCountLocation,
-  issueTagLabels: issueTagLabels, getTagLabels: getTagLabels,
+  issueTagLabels: issueTagLabels, getTagLabels: getTagLabels, getHeights: getHeights, setHeights: setHeights,
   getCountProfile: getCountProfile, saveCountProfile: saveCountProfile, saveCountSample: saveCountSample,
   scrapCreate: scrapCreate, scrapList: scrapList, scrapGet: scrapGet, scrapUpdate: scrapUpdate, scrapSetStatus: scrapSetStatus,
   scrapDelete: scrapDelete, scrapTimeline: scrapTimeline, scrapShipMany: scrapShipMany, scrapDepartments: scrapDepartments, scrapAddDepartment: scrapAddDepartment };
@@ -1059,18 +1059,72 @@ function tagRows_(roundKey) {
     .filter(function (r) { return String(r[1]) === roundKey; })
     .map(function (r) { return { at: String(r[0]), from: Number(r[2]), to: Number(r[3]), digits: Number(r[4]) || 4, by: String(r[5]) }; });
 }
+// ===== ความสูง (ซม.): ช่อง (cell) และพาร์ท (part) — แอดมินตั้งค่า · ใช้เตือนตอนเก็บของ + หาช่องว่างที่สูงพอ =====
+const HEIGHT_SHEET = 'Heights';
+const HEIGHT_HEADERS = ['kind', 'key', 'cm', 'by', 'at'];
+function heightSheet_() {
+  const ss = book_();
+  let sh = ss.getSheetByName(HEIGHT_SHEET);
+  if (!sh) sh = ss.insertSheet(HEIGHT_SHEET);
+  if (sh.getLastRow() === 0) {
+    sh.getRange(1, 1, sh.getMaxRows(), 2).setNumberFormat('@');
+    sh.getRange(1, 1, 1, HEIGHT_HEADERS.length).setValues([HEIGHT_HEADERS]);
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+/** { cells: {loc: cm}, parts: {part: cm} } · แถวล่าสุดชนะ · cm ว่าง = ลบค่า */
+function getHeights() {
+  const out = { cells: {}, parts: {}, packs: {}, hide: {}, whs: {} }, sh = book_().getSheetByName(HEIGHT_SHEET);
+  if (!sh || sh.getLastRow() < 2) return out;
+  sh.getRange(2, 1, sh.getLastRow() - 1, 3).getValues().forEach(function (r) {
+    if (String(r[0]) === 'wh') { // คลังของช่อง (ข้อความ) · ว่าง = ไม่กำหนด
+      const c = String(r[1] || '').toUpperCase(), w = String(r[2] == null ? '' : r[2]).trim();
+      if (c) { if (w) out.whs[c] = w; else delete out.whs[c]; }
+      return;
+    }
+    const m = String(r[0]) === 'part' ? out.parts : String(r[0]) === 'cell' ? out.cells : String(r[0]) === 'pack' ? out.packs : String(r[0]) === 'hide' ? out.hide : null; if (!m) return;
+    const k = String(r[1] || '').toUpperCase(), v = r[2] === '' || r[2] == null ? '' : Number(r[2]);
+    if (!k) return;
+    if (v === '' || !(v > 0)) delete m[k]; else m[k] = v;
+  });
+  return out;
+}
+/** ตั้ง/ลบ ความสูงหลายช่อง (หรือหลายพาร์ท) ครั้งเดียว · cm = '' → ลบค่า · ต้องใช้รหัสแอดมิน */
+function setHeights(kind, keys, cm, by, pin) {
+  if (String(pin || '') !== COUNT_ADMIN_PIN) throw new Error('รหัสแอดมินไม่ถูกต้อง');
+  kind = kind === 'part' || kind === 'pack' || kind === 'hide' || kind === 'wh' ? kind : 'cell';   // wh = คลังของช่อง (ชื่อคลัง, '' = ไม่กำหนด)   // hide = Location ที่แอดมินลบ (1 = ลบ, '' = กู้คืน)   // pack = Packing std (ชิ้น/กล่อง) ที่แอดมินแก้เอง
+  const list = (Array.isArray(keys) ? keys : [keys]).map(function (k) { return clean_(k, 60).toUpperCase(); }).filter(String).slice(0, 3000);
+  if (!list.length) throw new Error('ยังไม่ได้เลือก' + (kind === 'cell' || kind === 'hide' || kind === 'wh' ? 'ช่อง' : 'พาร์ท'));
+  let v = '';
+  if (kind === 'wh') { v = clean_(cm, 80); if (/^[=+\-@]/.test(v)) v = "'" + v; } // กันชีตตีความเป็นสูตร
+  else if (cm !== '' && cm != null) {
+    v = Math.round(Number(cm) * 1000) / 1000;
+    if (kind === 'hide') v = 1;
+    else if (kind === 'pack') { if (!(v > 0 && v <= 10000000)) throw new Error('Packing std ต้องมากกว่า 0'); }
+    else { v = Math.round(v * 10) / 10; if (!(v > 0 && v <= 2000)) throw new Error('ความสูงต้องเป็น 1–2000 ซม.'); }
+  }
+  const now = fmt_(new Date()), who = clean_(by, 60);
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const sh = heightSheet_();
+    sh.getRange(sh.getLastRow() + 1, 1, list.length, HEIGHT_HEADERS.length).setValues(list.map(function (k) { return [kind, k, v, who, now]; }));
+  } finally { lock.releaseLock(); }
+  return getHeights();
+}
 /** ดูว่ารอบนี้สร้างป้ายเลขไหนไปแล้วบ้าง */
 function getTagLabels(roundKey) {
   roundKey = clean_(roundKey, 20);
   if (!/^\d{10}$/.test(roundKey)) throw new Error('รหัสรอบไม่ถูกต้อง');
   return { round_key: roundKey, ranges: tagRows_(roundKey) };
 }
+const TAG_MAX_BATCH = 2000; // ต่อครั้ง (สร้างเพิ่มกี่ครั้งก็ได้ เลขต่อกันไป)
 /** ออกเลขป้ายใหม่ count ใบ ต่อจากเลขสูงสุดของรอบนี้ (ล็อกกันสองเครื่องกดพร้อมกัน) */
 function issueTagLabels(roundKey, count, digits, by) {
   roundKey = clean_(roundKey, 20);
   if (!/^\d{10}$/.test(roundKey)) throw new Error('รหัสรอบไม่ถูกต้อง');
   count = Math.floor(Number(count));
-  if (!(count >= 1 && count <= 500)) throw new Error('จำนวนป้ายต้องอยู่ระหว่าง 1–500');
+  if (!(count >= 1 && count <= TAG_MAX_BATCH)) throw new Error('จำนวนป้ายต้องอยู่ระหว่าง 1–' + TAG_MAX_BATCH);
   digits = Math.max(1, Math.min(8, Math.floor(Number(digits)) || 4));
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -2373,7 +2427,9 @@ function kingdeePoll() {
     let auto = 0, lots = 0;
     try { lots = kdAutoLot_(cur); } catch (e3) { console.error('kdAutoLot_ failed: ' + e3); }
     try { auto = kdAutoOut_(cur); } catch (e2) { console.error('kdAutoOut_ failed: ' + e2); }
-    return { snapAt: snapAt, rows: nCur, moves: moves.length, first: !nPrev, autoOut: auto, autoLot: lots };
+    let dec = 0;
+    try { dec = kdAutoDec_(cur); } catch (e4) { console.error('kdAutoDec_ failed: ' + e4); }
+    return { snapAt: snapAt, rows: nCur, moves: moves.length, first: !nPrev, autoOut: auto, autoLot: lots, autoDec: dec };
   } catch (err) {
     props.setProperty('KD_POLL_ERR', fmt_(new Date()) + ' ' + ((err && err.message) || err));
     throw err;
@@ -2455,6 +2511,104 @@ function kdAutoOut_(cur) {
         events.push({ scan_id: r.scan_id, event: 'out', part_code: r.part_code, qr_raw: r.qr_raw, location_from: r.location,
                       qty_from: cq, qty_to: 0, unit: r.unit, by: KD_AUTO_BY, at: now,
                       note: reason + ' · ยอดตรงกับกล่องในผัง → หักออกอัตโนมัติ [KD:' + key + ']', ref: KD_AUTO_REF });
+      });
+    });
+    logEvents_(events);
+    return events.length;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// ===== ช่องที่ยอดแอป = Kingdee อยู่แล้ว แล้ว Kingdee ลดลง → แอปลดตาม (ระดับ ช่อง + รหัส ไม่สน Lot) =====
+// ยอด Kingdee "ก่อนลด" = ยอดตอนนี้ + ที่ออก/ย้ายออกจากช่อง − ที่เข้า/ย้ายเข้า หลังจากยอดในแอปของช่อง+รหัสนั้นเปลี่ยนครั้งล่าสุด
+// ถ้ายอดแอป = ยอด Kingdee ก่อนลด (เคยตรงกัน) และตอนนี้แอปมากกว่า Kingdee → หักส่วนต่างออก
+//  กล่อง Lot ที่ยอดแอปเกิน Kingdee มากสุดออกก่อน → กล่องเก่าออกก่อน · ทั้งกล่อง = เอาออก · บางส่วน = ลดยอด
+// ทำครั้งเดียวต่อเหตุการณ์ ([KDDEC:…] ใน Log) · ถ้ามีคนแก้/ยกเลิกในแอปหลังจากนั้น จะไม่ทำซ้ำ (เวลาเปลี่ยนล่าสุดเลื่อนไป)
+const KD_DEC_DAYS = 14;
+const KD_DEC_REF = 'KD-DEC';
+function kdAutoDec_(cur) {
+  const mvSh = book_().getSheetByName(KD_MOVE_SHEET);
+  if (!mvSh || mvSh.getLastRow() < 2) return 0;
+  const since = fmt_(new Date(Date.now() - KD_DEC_DAYS * 86400000));
+  const n = mvSh.getLastRow() - 1, take = Math.min(n, 8000);
+  const vals = mvSh.getRange(n - take + 2, 1, take, KD_MOVE_HEADERS.length).getValues();
+  const mv = {}; // ช่อง|รหัส → [{ at, d }]  d < 0 = ลด
+  const add = function (loc, part, at, d) { loc = String(loc || '').trim(); if (!loc) return; const k = loc + '|' + part; (mv[k] || (mv[k] = [])).push({ at: at, d: d }); };
+  for (let i = vals.length - 1; i >= 0; i--) {
+    const r = vals[i], at = fmt_(r[0]);
+    if (at < since) break;
+    const q = Number(r[6]) || 0, t = String(r[1]), part = String(r[2]).trim();
+    if (!(q > 0)) continue;
+    if (t === 'out' || t === 'move') add(r[4], part, at, -q);
+    if (t === 'in' || t === 'move') add(r[5], part, at, q);
+  }
+  const keys = Object.keys(mv).filter(function (k) { return mv[k].some(function (m) { return m.d < 0; }); });
+  if (!keys.length) return 0;
+  const kdNow = {};
+  Object.keys(cur).forEach(function (k) { const e = cur[k], kk = e.loc + '|' + e.part; kdNow[kk] = (kdNow[kk] || 0) + e.q; });
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) return 0;
+  try {
+    const sh = sheet_(), rows = readAll_(sh), act = {}, last = {};
+    const qOf = function (r) { return r.qty === '' || r.qty == null || isNaN(Number(r.qty)) ? null : Number(r.qty); };
+    const bump = function (k, d) { const t = fmt_(d); if (t && (!last[k] || t > last[k])) last[k] = t; };
+    rows.forEach(function (r) {
+      if (KD_TEST_RE.test(String(r.scanned_by || ''))) return;
+      const k = String(r.location).trim() + '|' + String(r.part_code).trim();
+      if (!mv[k]) return;
+      bump(k, r.scanned_at); bump(k, r.edited_at); bump(k, r.out_at); bump(k, r.deleted_at);
+      if (!gone_(r.status)) (act[k] || (act[k] = [])).push(r);
+    });
+    const done = {}, QTY_EV = { create: 1, qty: 1, move: 1, out: 1, out_part: 1, out_undo: 1, delete: 1 };
+    readLog_().forEach(function (e) {
+      const m = String(e.note || '').match(/\[KDDEC:([^\]]+)\]/); if (m) done[m[1]] = 1;
+      if (!QTY_EV[String(e.event)]) return;
+      const part = String(e.part_code || '').trim();
+      [e.location_from, e.location_to].forEach(function (l) { const k = String(l || '').trim() + '|' + part; if (mv[k]) bump(k, e.at); });
+    });
+    const tol = function (a) { return Math.max(1, Math.abs(a)) * 0.0005; };
+    const now = new Date(), events = [];
+    keys.forEach(function (k) {
+      const list = act[k] || [], base = last[k];
+      if (!list.length || !base || list.some(function (r) { return qOf(r) == null; })) return;
+      const after = mv[k].filter(function (m) { return m.at > base; });
+      if (!after.some(function (m) { return m.d < 0; })) return;
+      const now0 = kdNow[k] || 0;
+      const before = now0 - after.reduce(function (s, m) { return s + m.d; }, 0);
+      const appTot = list.reduce(function (s, r) { return s + qOf(r); }, 0);
+      if (!(before > now0 + 1e-9) || Math.abs(appTot - before) > tol(before) || !(appTot > now0 + tol(now0))) return;
+      const lastAt = after.reduce(function (s, m) { return m.at > s ? m.at : s; }, '');
+      const key = k + '|' + lastAt + '|' + Math.round(now0 * 1000) / 1000;
+      if (done[key]) return;
+      done[key] = 1;
+      const loc = k.split('|')[0], part = k.split('|')[1];
+      // Lot ที่ยอดแอปเกิน Kingdee มากสุด (รวม Lot ที่ไม่มีใน Kingdee แล้ว) ออกก่อน
+      const lotApp = {};
+      list.forEach(function (r) { const l = String(r.lot_no).trim(); lotApp[l] = (lotApp[l] || 0) + qOf(r); });
+      const over = function (r) { const l = String(r.lot_no).trim(), e = cur[loc + '|' + part + '|' + l]; return lotApp[l] - (e ? e.q : 0); };
+      list.sort(function (a, b) { return over(b) - over(a) || (fmt_(a.scanned_at) < fmt_(b.scanned_at) ? -1 : 1); });
+      let need = Math.round((appTot - now0) * 1000) / 1000;
+      const reason = 'Kingdee ลดยอด ' + before + ' → ' + now0 + ' (' + lastAt + ')';
+      list.forEach(function (r) {
+        if (need <= 1e-9) return;
+        const q = qOf(r); if (!(q > 0)) return;
+        const tag = ' · ยอดแอปเคยตรงกับ Kingdee → ลดตามอัตโนมัติ [KDDEC:' + key + ']';
+        if (q <= need + 1e-9) {
+          const set = { status: 'out', out_by: KD_AUTO_BY, out_at: now, out_reason: reason, out_qty: q, out_job: '' };
+          Object.keys(set).forEach(function (h) { sh.getRange(r._row, HEADERS.indexOf(h) + 1).setValue(set[h]); r[h] = set[h]; });
+          events.push({ scan_id: r.scan_id, event: 'out', part_code: r.part_code, qr_raw: r.qr_raw, location_from: r.location,
+                        qty_from: q, qty_to: 0, unit: r.unit, by: KD_AUTO_BY, at: now, note: reason + tag, ref: KD_DEC_REF });
+          need = Math.round((need - q) * 1000) / 1000;
+        } else {
+          const left = Math.round((q - need) * 1000) / 1000;
+          const set = { qty: left, edited_by: KD_AUTO_BY, edited_at: now, edit_note: 'เอาออก ' + need + ': ' + reason };
+          if (r.qty_original === '' || r.qty_original == null) set.qty_original = q;
+          Object.keys(set).forEach(function (h) { sh.getRange(r._row, HEADERS.indexOf(h) + 1).setValue(set[h]); r[h] = set[h]; });
+          events.push({ scan_id: r.scan_id, event: 'out_part', part_code: r.part_code, qr_raw: r.qr_raw, location_from: r.location,
+                        qty_from: q, qty_to: left, unit: r.unit, by: KD_AUTO_BY, at: now, note: reason + ' · เอาออก ' + need + ' ' + r.unit + tag, ref: KD_DEC_REF });
+          need = 0;
+        }
       });
     });
     logEvents_(events);
@@ -2583,6 +2737,7 @@ function getKingdeeMoves(opt) {
       if (to) idx[day + '|' + part + '|to|' + to] = 1;
       if (from) idx[day + '|' + part + '|from|' + from] = 1;
       if (String(e.ref || '') === KD_AUTO_REF) { const k = String(e.note || '').match(/\[KD:([^\]]+)\]/); if (k) idx['auto|' + k[1]] = 1; }
+      if (String(e.ref || '') === KD_DEC_REF) { const k = String(e.note || '').match(/\[KDDEC:([^|\]]+)\|([^|\]]+)\|([^|\]]+)\|/); if (k) idx['dec|' + k[3] + '|' + k[1] + '|' + k[2]] = 1; }
       if (ev === 'move' && day === today) appMoves.push([at, part, from, to, String(e.by || '')]);
     });
     const kdIdx = {};
@@ -2592,7 +2747,7 @@ function getKingdeeMoves(opt) {
       if (to) kdIdx[day + '|' + part + '|' + to] = 1;
       const ok = t === 'move' ? !!(idx[day + '|' + part + '|from|' + from] || idx[day + '|' + part + '|to|' + to])
         : t === 'in' ? !!idx[day + '|' + part + '|to|' + to] : !!idx[day + '|' + part + '|from|' + from];
-      m.push(t === 'out' && idx['auto|' + kdAutoKey_(m[0], from, part, m[3], m[6])] ? 'auto' : ok ? 'ok' : 'kd_only');
+      m.push((t === 'out' && idx['auto|' + kdAutoKey_(m[0], from, part, m[3], m[6])]) || (t !== 'in' && from && idx['dec|' + m[0] + '|' + from + '|' + part]) ? 'auto' : ok ? 'ok' : 'kd_only');
     });
     appMoves.forEach(function (a) {
       if (!kdIdx[today + '|' + a[1] + '|' + a[2]] && !kdIdx[today + '|' + a[1] + '|' + a[3]]) appOnly.push(a);

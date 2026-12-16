@@ -10,11 +10,12 @@
 var LOCKED_LOC_PREFIXES = [];
 function locLocked(loc) {
   var t = String(loc || '').toUpperCase();
-  return LOCKED_LOC_PREFIXES.some(function (p) { return t.indexOf(p) === 0; });
+  return !!(window.LOC_HIDDEN && window.LOC_HIDDEN[t]) || LOCKED_LOC_PREFIXES.some(function (p) { return t.indexOf(p) === 0; });
 }
 function lockedLocMsg(loc) { return '⛔ ช่อง ' + String(loc || '').toUpperCase() + ' ไม่มีจริงแล้ว — เลือกไม่ได้'; }
 
 // ตัดช่องที่ล็อกออกจากรายการช่อง → ผัง / ตัวหารความคืบหน้า (x / 30) / ตัวเลือกช่อง ไม่นับช่องเหล่านี้ (ป้ายช่องที่ล็อกยังถูกรู้จักใน asLocation เพื่อแจ้ง "ไม่มีจริงแล้ว")
+window.LOCATIONS_ALL = (window.LOCATIONS || []).slice(); // ทั้งหมดจากไฟล์ (ใช้คำนวณใหม่เมื่อแอดมินลบ/กู้ช่อง)
 window.LOCATIONS = (window.LOCATIONS || []).filter(function (c) { return !locLocked(c); });
 var LOCATION_SET = {};
 (window.LOCATIONS || []).forEach(function (c) { LOCATION_SET[c] = true; });
