@@ -43,44 +43,44 @@ _idx = open(os.path.join(ROOT, 'index.html'), encoding='utf-8').read()
 for ref in ('css/local.css', 'js/local-layout.js'):
     if ref not in _idx: failed.append('index.html: ' + ref)
 
-# 7. รหัสแอดมินเก็บใน Script Property ADMIN_PIN ไม่อยู่ในโค้ดสาธารณะ
-#    Admin PIN lives in the Script Property ADMIN_PIN, not in the public code
-patch('appscript/code.gs', r"const COUNT_ADMIN_PIN = '[^']*';",
-      "const COUNT_ADMIN_PIN = String(PropertiesService.getScriptProperties().getProperty('ADMIN_PIN') || '4321').trim(); // local: Script Property ADMIN_PIN", required=False)
-patch('appscript/code.gs', r"const API_ACTIONS = \{ (?![^\n]*\bverifyAdminPin: )", "const API_ACTIONS = { verifyAdminPin: verifyAdminPin, ", required=False)
+# 7. รหัสแอดมินเก็บใน Script Property ADMIN_PIN ไม่ใช้รหัสของต้นฉบับ
+#    Admin PIN lives in the Script Property ADMIN_PIN; the original's PIN is never used
+#    ยังไม่ตั้ง → ไม่มีรหัสไหนผ่าน จนกว่าจะตั้งครั้งแรกในแอป / Not set → no PIN passes until first set in the app
+patch('appscript/code.gs', r"const COUNT_ADMIN_PIN = [^\n]*",
+      "const COUNT_ADMIN_PIN = String(PropertiesService.getScriptProperties().getProperty('ADMIN_PIN') || '').trim() || ('unset-' + Utilities.getUuid()); // local: Script Property ADMIN_PIN")
+for fn in ('verifyAdminPin', 'setAdminPin', 'adminPinStatus'):
+    patch('appscript/code.gs', r"const API_ACTIONS = \{ (?![^\n]*\b" + fn + r": )", "const API_ACTIONS = { " + fn + ": " + fn + ", ", required=False)
+LOCAL_GS = """// ===== LOCAL-ADMIN START (tools/apply-local.py เขียนส่วนนี้ / written by tools/apply-local.py) =====
+function adminPinSet_() { return String(PropertiesService.getScriptProperties().getProperty('ADMIN_PIN') || '').trim() !== ''; }
+// ตรวจรหัสแอดมินที่เซิร์ฟเวอร์ (ผิด 5 ครั้งใน 10 นาที → ล็อก) / Server-side admin PIN check (5 wrong in 10 min → locked)
+function verifyAdminPin(pin) {
+  const cache = CacheService.getScriptCache(), k = 'adm_pin_fail', n = Number(cache.get(k)) || 0;
+  if (n >= 5) throw new Error('ใส่รหัสผิดหลายครั้ง รอ 10 นาที / Too many wrong PINs, wait 10 min');
+  if (!adminPinSet_()) throw new Error('ยังไม่ได้ตั้งรหัสแอดมิน / Admin PIN not set yet');
+  if (String(pin || '').trim() !== COUNT_ADMIN_PIN) { cache.put(k, String(n + 1), 600); Utilities.sleep(700); throw new Error('รหัสแอดมินไม่ถูกต้อง / Wrong admin PIN'); }
+  cache.remove(k);
+  return { ok: true };
+}
+// ตั้ง/เปลี่ยนรหัสแอดมิน: ครั้งแรกไม่ต้องใส่รหัสเดิม / Set or change the PIN: the first time needs no current PIN
+function setAdminPin(oldPin, newPin) {
+  const lock = LockService.getScriptLock(); lock.waitLock(10000);
+  try {
+    if (adminPinSet_()) verifyAdminPin(oldPin);
+    newPin = String(newPin || '').trim();
+    if (!/^\\d{4,12}$/.test(newPin)) throw new Error('รหัสใหม่ต้องเป็นตัวเลข 4–12 หลัก / New PIN must be 4–12 digits');
+    PropertiesService.getScriptProperties().setProperty('ADMIN_PIN', newPin);
+    return { ok: true };
+  } finally { lock.releaseLock(); }
+}
+// บอกว่าตั้งรหัสแล้วหรือยัง (ไม่ส่งรหัสออกไป) / Says whether a PIN is set (never returns it)
+function adminPinStatus() { return { set: adminPinSet_() }; }
+// ===== LOCAL-ADMIN END =====
+"""
 _gs = os.path.join(ROOT, 'appscript/code.gs')
-if os.path.exists(_gs) and 'function verifyAdminPin(' not in open(_gs, encoding='utf-8').read():
-    open(_gs, 'a', encoding='utf-8', newline='').write(
-        "\n// ===== local: ตรวจรหัสแอดมินที่เซิร์ฟเวอร์ (ผิด 5 ครั้งใน 10 นาที → ล็อก) / Server-side admin PIN check =====\n"
-        "function verifyAdminPin(pin) {\n"
-        "  const cache = CacheService.getScriptCache(), k = 'adm_pin_fail', n = Number(cache.get(k)) || 0;\n"
-        "  if (n >= 5) throw new Error('ใส่รหัสผิดหลายครั้ง รอ 10 นาที / Too many wrong PINs, wait 10 min');\n"
-        "  if (String(pin || '').trim() !== COUNT_ADMIN_PIN) { cache.put(k, String(n + 1), 600); Utilities.sleep(700); throw new Error('รหัสแอดมินไม่ถูกต้อง'); }\n"
-        "  cache.remove(k);\n"
-        "  return { ok: true };\n"
-        "}\n")
-    print('set appscript/code.gs verifyAdminPin')
-patch('appscript/code.gs', r"const API_ACTIONS = \{ (?![^\n]*\bsetAdminPin: )", "const API_ACTIONS = { setAdminPin: setAdminPin, ", required=False)
-if os.path.exists(_gs) and 'function setAdminPin(' not in open(_gs, encoding='utf-8').read():
-    open(_gs, 'a', encoding='utf-8', newline='').write(
-        "// local: เปลี่ยนรหัสแอดมินจากในแอป (ต้องใส่รหัสเดิม) / Change the admin PIN from the app (needs the current PIN)\n"
-        "function setAdminPin(oldPin, newPin) {\n"
-        "  verifyAdminPin(oldPin);\n"
-        "  newPin = String(newPin || '').trim();\n"
-        "  if (!/^\\d{4,12}$/.test(newPin)) throw new Error('รหัสใหม่ต้องเป็นตัวเลข 4–12 หลัก / New PIN must be 4–12 digits');\n"
-        "  PropertiesService.getScriptProperties().setProperty('ADMIN_PIN', newPin);\n"
-        "  return { ok: true };\n"
-        "}\n")
-    print('set appscript/code.gs setAdminPin')
-patch('appscript/code.gs', r"const API_ACTIONS = \{ (?![^\n]*\badminPinStatus: )", "const API_ACTIONS = { adminPinStatus: adminPinStatus, ", required=False)
-if os.path.exists(_gs) and 'function adminPinStatus(' not in open(_gs, encoding='utf-8').read():
-    open(_gs, 'a', encoding='utf-8', newline='').write(
-        "// local: บอกว่าตั้งรหัสของเราเองแล้วหรือยัง (ไม่ส่งรหัสออกไป) / Says whether a custom PIN is set (never returns the PIN)\n"
-        "function adminPinStatus() {\n"
-        "  const v = PropertiesService.getScriptProperties().getProperty('ADMIN_PIN');\n"
-        "  return { custom: v != null && String(v).trim() !== '' && String(v).trim() !== '4321', set: v != null, len: v == null ? 0 : String(v).trim().length, rawLen: v == null ? 0 : String(v).length };\n"
-        "}\n")
-    print('set appscript/code.gs adminPinStatus')
+if os.path.exists(_gs):
+    _s = open(_gs, encoding='utf-8').read()
+    _n = re.sub(r"\n?// ===== LOCAL-ADMIN START.*?// ===== LOCAL-ADMIN END =====\n", "", _s, flags=re.S).rstrip('\n') + '\n\n' + LOCAL_GS
+    if _n != _s: open(_gs, 'w', encoding='utf-8', newline='').write(_n); print('set appscript/code.gs LOCAL-ADMIN')
 # 7b. ปุ่มเปลี่ยนรหัสในแอป / In-app change-PIN button
 patch('index.html', r'(<script src="js/local-layout\.js[^"]*"></script>)(?!\s*<script src="js/local-admin\.js)',
       r'\1\n  <script src="js/local-admin.js"></script>', required=False)
@@ -106,8 +106,9 @@ patch('js/app.js', r"(\$\('\w+'\)\.value\.trim\(\)|\b\w+\b) !== ADMIN_PIN\b", r"
 patch('js/app.js', r"(if \(!on\) \{ HT\.mode = false; HT\.sel = \{\}; HT\.pin = '';)(?! ADMIN_PIN = '';)",
       r"\1 ADMIN_PIN = ''; try { sessionStorage.removeItem('pda_admin_pin'); } catch (e) {}", required=False)
 _js = open(os.path.join(ROOT, 'js/app.js'), encoding='utf-8').read()
+if '4321' in open(_gs, encoding='utf-8').read(): failed.append('appscript/code.gs: ยังมีรหัสของต้นฉบับ / original PIN still in code')
 if re.search(r"ADMIN_PIN = '\d+'", _js) or "!== ADMIN_PIN" in _js: failed.append('js/app.js: ยังมีรหัสแอดมินในหน้าเว็บ / PIN still in page')
-for rel, need in (('appscript/code.gs', ("getProperty('ADMIN_PIN')", 'setAdminPin: setAdminPin', 'function setAdminPin(', 'adminPinStatus: adminPinStatus', 'function adminPinStatus(', 'verifyAdminPin: verifyAdminPin', 'function verifyAdminPin(')),
+for rel, need in (('appscript/code.gs', ("getProperty('ADMIN_PIN')", 'setAdminPin: setAdminPin', 'adminPinStatus: adminPinStatus', 'verifyAdminPin: verifyAdminPin', 'LOCAL-ADMIN END')),
                   ('js/app.js', ('function adminPinOk(', "sessionStorage.setItem('pda_admin_pin'", "return api('setCountRound'", "sessionStorage.removeItem('pda_admin_pin')"))):
     _t = open(os.path.join(ROOT, rel), encoding='utf-8').read()
     for x in need:

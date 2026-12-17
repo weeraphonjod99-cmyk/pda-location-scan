@@ -243,10 +243,10 @@ dev/                           เซิร์ฟเวอร์ + Apps Script �
 ## รหัสแอดมิน / Admin PIN
 
 รหัสแอดมินไม่อยู่ในโค้ด เก็บใน Apps Script: **Project Settings → Script Properties → `ADMIN_PIN`**
-ถ้ายังไม่ได้ตั้ง จะใช้ `4321` ไปก่อน · ใส่รหัสผิด 5 ครั้งใน 10 นาที จะล็อก 10 นาที
+ไม่ใช้รหัสของแอปต้นฉบับ · ถ้ายังไม่ได้ตั้ง กด 🔒 ครั้งแรกแอปจะให้ตั้งรหัสใหม่ · ใส่รหัสผิด 5 ครั้งใน 10 นาที จะล็อก 10 นาที
 
 The admin PIN is not in the code. Set it in Apps Script: **Project Settings → Script Properties → `ADMIN_PIN`**.
-Until it is set, `4321` is used. Five wrong PINs within 10 minutes lock entry for 10 minutes.
+The original app's PIN is never used. Until a PIN is set, the first tap on 🔒 asks you to set one. Five wrong PINs within 10 minutes lock entry for 10 minutes.
 
 เปลี่ยนรหัสจากในแอปได้: กด 🔒 → ใส่รหัส → กด 🔒 อีกครั้ง → **🔑 เปลี่ยนรหัสแอดมิน**
 Or change it in the app: tap 🔒 → enter the PIN → tap 🔒 again → **🔑 Change PIN**.

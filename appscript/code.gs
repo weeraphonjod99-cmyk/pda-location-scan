@@ -1812,7 +1812,7 @@ function getTagCountSummary() {
 }
 
 // ===== รอบนับที่ผ่านมา: รายการรอบ + ลบทั้งรอบ (ต้องใส่รหัสแอดมิน) =====
-const COUNT_ADMIN_PIN = String(PropertiesService.getScriptProperties().getProperty('ADMIN_PIN') || '4321').trim(); // local: Script Property ADMIN_PIN
+const COUNT_ADMIN_PIN = String(PropertiesService.getScriptProperties().getProperty('ADMIN_PIN') || '').trim() || ('unset-' + Utilities.getUuid()); // local: Script Property ADMIN_PIN
 /** สรุปทุกรอบที่มีข้อมูลในชีต CountScans (ไม่รวมรายการที่ลบแล้ว) · เรียงใหม่สุดก่อน */
 function listCountRounds() {
   const cur = countRound_(), curStart = (cur && cur.start) || '';
@@ -3632,24 +3632,28 @@ function getOpenJobs(force) {
   return out;
 }
 
-// ===== local: ตรวจรหัสแอดมินที่เซิร์ฟเวอร์ (ผิด 5 ครั้งใน 10 นาที → ล็อก) / Server-side admin PIN check =====
+// ===== LOCAL-ADMIN START (tools/apply-local.py เขียนส่วนนี้ / written by tools/apply-local.py) =====
+function adminPinSet_() { return String(PropertiesService.getScriptProperties().getProperty('ADMIN_PIN') || '').trim() !== ''; }
+// ตรวจรหัสแอดมินที่เซิร์ฟเวอร์ (ผิด 5 ครั้งใน 10 นาที → ล็อก) / Server-side admin PIN check (5 wrong in 10 min → locked)
 function verifyAdminPin(pin) {
   const cache = CacheService.getScriptCache(), k = 'adm_pin_fail', n = Number(cache.get(k)) || 0;
   if (n >= 5) throw new Error('ใส่รหัสผิดหลายครั้ง รอ 10 นาที / Too many wrong PINs, wait 10 min');
-  if (String(pin || '').trim() !== COUNT_ADMIN_PIN) { cache.put(k, String(n + 1), 600); Utilities.sleep(700); throw new Error('รหัสแอดมินไม่ถูกต้อง'); }
+  if (!adminPinSet_()) throw new Error('ยังไม่ได้ตั้งรหัสแอดมิน / Admin PIN not set yet');
+  if (String(pin || '').trim() !== COUNT_ADMIN_PIN) { cache.put(k, String(n + 1), 600); Utilities.sleep(700); throw new Error('รหัสแอดมินไม่ถูกต้อง / Wrong admin PIN'); }
   cache.remove(k);
   return { ok: true };
 }
-// local: เปลี่ยนรหัสแอดมินจากในแอป (ต้องใส่รหัสเดิม) / Change the admin PIN from the app (needs the current PIN)
+// ตั้ง/เปลี่ยนรหัสแอดมิน: ครั้งแรกไม่ต้องใส่รหัสเดิม / Set or change the PIN: the first time needs no current PIN
 function setAdminPin(oldPin, newPin) {
-  verifyAdminPin(oldPin);
-  newPin = String(newPin || '').trim();
-  if (!/^\d{4,12}$/.test(newPin)) throw new Error('รหัสใหม่ต้องเป็นตัวเลข 4–12 หลัก / New PIN must be 4–12 digits');
-  PropertiesService.getScriptProperties().setProperty('ADMIN_PIN', newPin);
-  return { ok: true };
+  const lock = LockService.getScriptLock(); lock.waitLock(10000);
+  try {
+    if (adminPinSet_()) verifyAdminPin(oldPin);
+    newPin = String(newPin || '').trim();
+    if (!/^\d{4,12}$/.test(newPin)) throw new Error('รหัสใหม่ต้องเป็นตัวเลข 4–12 หลัก / New PIN must be 4–12 digits');
+    PropertiesService.getScriptProperties().setProperty('ADMIN_PIN', newPin);
+    return { ok: true };
+  } finally { lock.releaseLock(); }
 }
-// local: บอกว่าตั้งรหัสของเราเองแล้วหรือยัง (ไม่ส่งรหัสออกไป) / Says whether a custom PIN is set (never returns the PIN)
-function adminPinStatus() {
-  const v = PropertiesService.getScriptProperties().getProperty('ADMIN_PIN');
-  return { custom: v != null && String(v).trim() !== '' && String(v).trim() !== '4321', set: v != null, len: v == null ? 0 : String(v).trim().length, rawLen: v == null ? 0 : String(v).length };
-}
+// บอกว่าตั้งรหัสแล้วหรือยัง (ไม่ส่งรหัสออกไป) / Says whether a PIN is set (never returns it)
+function adminPinStatus() { return { set: adminPinSet_() }; }
+// ===== LOCAL-ADMIN END =====
