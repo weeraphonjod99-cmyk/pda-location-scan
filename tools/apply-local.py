@@ -72,6 +72,15 @@ if os.path.exists(_gs) and 'function setAdminPin(' not in open(_gs, encoding='ut
         "  return { ok: true };\n"
         "}\n")
     print('set appscript/code.gs setAdminPin')
+patch('appscript/code.gs', r"const API_ACTIONS = \{ (?![^\n]*\badminPinStatus: )", "const API_ACTIONS = { adminPinStatus: adminPinStatus, ", required=False)
+if os.path.exists(_gs) and 'function adminPinStatus(' not in open(_gs, encoding='utf-8').read():
+    open(_gs, 'a', encoding='utf-8', newline='').write(
+        "// local: บอกว่าตั้งรหัสของเราเองแล้วหรือยัง (ไม่ส่งรหัสออกไป) / Says whether a custom PIN is set (never returns the PIN)\n"
+        "function adminPinStatus() {\n"
+        "  const v = PropertiesService.getScriptProperties().getProperty('ADMIN_PIN');\n"
+        "  return { custom: v != null && String(v).trim() !== '' && String(v).trim() !== '4321', set: v != null, len: v == null ? 0 : String(v).trim().length, rawLen: v == null ? 0 : String(v).length };\n"
+        "}\n")
+    print('set appscript/code.gs adminPinStatus')
 # 7b. ปุ่มเปลี่ยนรหัสในแอป / In-app change-PIN button
 patch('index.html', r'(<script src="js/local-layout\.js[^"]*"></script>)(?!\s*<script src="js/local-admin\.js)',
       r'\1\n  <script src="js/local-admin.js"></script>', required=False)
@@ -98,7 +107,7 @@ patch('js/app.js', r"(if \(!on\) \{ HT\.mode = false; HT\.sel = \{\}; HT\.pin = 
       r"\1 ADMIN_PIN = ''; try { sessionStorage.removeItem('pda_admin_pin'); } catch (e) {}", required=False)
 _js = open(os.path.join(ROOT, 'js/app.js'), encoding='utf-8').read()
 if re.search(r"ADMIN_PIN = '\d+'", _js) or "!== ADMIN_PIN" in _js: failed.append('js/app.js: ยังมีรหัสแอดมินในหน้าเว็บ / PIN still in page')
-for rel, need in (('appscript/code.gs', ("getProperty('ADMIN_PIN')", 'setAdminPin: setAdminPin', 'function setAdminPin(', 'verifyAdminPin: verifyAdminPin', 'function verifyAdminPin(')),
+for rel, need in (('appscript/code.gs', ("getProperty('ADMIN_PIN')", 'setAdminPin: setAdminPin', 'function setAdminPin(', 'adminPinStatus: adminPinStatus', 'function adminPinStatus(', 'verifyAdminPin: verifyAdminPin', 'function verifyAdminPin(')),
                   ('js/app.js', ('function adminPinOk(', "sessionStorage.setItem('pda_admin_pin'", "return api('setCountRound'", "sessionStorage.removeItem('pda_admin_pin')"))):
     _t = open(os.path.join(ROOT, rel), encoding='utf-8').read()
     for x in need:
