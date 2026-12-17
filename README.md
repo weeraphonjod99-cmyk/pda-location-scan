@@ -239,3 +239,11 @@ dev/                           เซิร์ฟเวอร์ + Apps Script �
 
 ### คอลัมน์ในชีต `Scans`
 `scan_id, scanned_at, saved_at, location, qr_raw, part_code, lot_no, qty, unit, pkg_ref, scanned_by, device, status, deleted_by, deleted_at, delete_reason, qty_original, edited_by, edited_at, edit_note, location_original, note, out_by, out_at, out_reason, out_qty, out_job`
+
+## รหัสแอดมิน / Admin PIN
+
+รหัสแอดมินไม่อยู่ในโค้ด เก็บใน Apps Script: **Project Settings → Script Properties → `ADMIN_PIN`**
+ถ้ายังไม่ได้ตั้ง จะใช้ `4321` ไปก่อน · ใส่รหัสผิด 5 ครั้งใน 10 นาที จะล็อก 10 นาที
+
+The admin PIN is not in the code. Set it in Apps Script: **Project Settings → Script Properties → `ADMIN_PIN`**.
+Until it is set, `4321` is used. Five wrong PINs within 10 minutes lock entry for 10 minutes.

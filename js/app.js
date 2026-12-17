@@ -1,7 +1,7 @@
 // ======================= PDA Location Scan — หน้าจอหลัก =======================
 // ใช้กับ Zebra DataWedge แบบ Keystroke output + ENTER: ค่าที่สแกนจะถูก "พิมพ์" ลงช่องสแกนแล้วกด Enter ให้เอง
 
-var APP_VERSION = '20261217-1319'; // ตั้งโดย tools/bump-version.py
+var APP_VERSION = '20261217-1333'; // ตั้งโดย tools/bump-version.py
 var MAX_RECENT = 200;
 var SYNC_BATCH = 20;
 
@@ -2574,7 +2574,7 @@ function adminOn() {
 function adminTouch() { try { sessionStorage.setItem('pda_admin_until', String(Date.now() + ADMIN_IDLE_MS)); } catch (e) {} }
 function adminSet(on) {
   try { if (on) adminTouch(); else sessionStorage.removeItem('pda_admin_until'); } catch (e) {}
-  if (!on) { HT.mode = false; HT.sel = {}; HT.pin = ''; htBarRemove(); }
+  if (!on) { HT.mode = false; HT.sel = {}; HT.pin = ''; ADMIN_PIN = ''; try { sessionStorage.removeItem('pda_admin_pin'); } catch (e) {} htBarRemove(); }
   render();
 }
 function adminToggle() {
@@ -2587,8 +2587,9 @@ function adminAsk(then) {
     '<div class="actions"><button class="btn primary" id="admInOk">เข้าโหมดแอดมิน</button><button class="btn" id="mCancel">ยกเลิก</button></div>');
   $('mCancel').onclick = closeModal;
   function go() {
-    if ($('admInPin').value.trim() !== ADMIN_PIN) { beep(false); toast('รหัสแอดมินไม่ถูกต้อง', 2500); $('admInPin').value = ''; $('admInPin').focus(); return; }
-    closeModal(); adminSet(true); if (then) then();
+    var p = $('admInPin').value.trim(), ok = $('admInOk'); if (!p || ok.disabled) return; ok.disabled = true;
+    api('verifyAdminPin', p).then(function () { ADMIN_PIN = p; try { sessionStorage.setItem('pda_admin_pin', p); } catch (e) {} closeModal(); adminSet(true); if (then) then(); },
+      function (err) { ok.disabled = false; beep(false); toast(err.message || 'รหัสแอดมินไม่ถูกต้อง', 2500); $('admInPin').value = ''; $('admInPin').focus(); });
   }
   $('admInOk').onclick = go;
   $('admInPin').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); go(); } });
@@ -6942,7 +6943,8 @@ function openKdBase() {
     }, function (err) { $('kbOk').disabled = false; beep(false); toast(err.message, 3000); $('kbPin').value = ''; });
   };
 }
-var ADMIN_PIN = '4321'; // รหัสแอดมินสำหรับเริ่มรอบนับใหม่ (ตรวจฝั่งเครื่อง)
+var ADMIN_PIN = (function () { try { return sessionStorage.getItem('pda_admin_pin') || ''; } catch (e) { return ''; } })(); // local: รหัสที่ผ่านการตรวจจากเซิร์ฟเวอร์
+function adminPinOk(v) { if (ADMIN_PIN && String(v || '').trim() === ADMIN_PIN) return true; if (!adminOn()) setTimeout(function () { toast('กด 🔒 เข้าโหมดแอดมินก่อน / Enter admin mode (🔒) first', 3500); }, 2600); return false; }
 function openKdRound() {
   if (!S.user) { openUserModal(); return; }
   var now = new Date(), v = now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate()) + 'T' + pad(now.getHours()) + ':' + pad(now.getMinutes());
@@ -6954,10 +6956,10 @@ function openKdRound() {
     '<div class="actions"><button class="btn primary" id="kdrOk">เริ่มรอบนับ</button><button class="btn" id="mCancel">ยกเลิก</button></div>');
   $('mCancel').onclick = closeModal;
   $('kdrOk').onclick = function () {
-    if ($('kdrPin').value.trim() !== ADMIN_PIN) { beep(false); toast('รหัสแอดมินไม่ถูกต้อง', 2500); $('kdrPin').value = ''; $('kdrPin').focus(); return; }
+    var p = $('kdrPin').value.trim(), btn = this; if (!p) return;
     var st = $('kdrStart').value.replace('T', ' ');
-    this.disabled = true;
-    api('setCountRound', { start: st, name: $('kdrName').value }, S.user).then(function (d) {
+    btn.disabled = true;
+    api('verifyAdminPin', p).then(function () { return api('setCountRound', { start: st, name: $('kdrName').value }, S.user); }).then(function (d) {
       setKdCount(d);
       closeModal(); toast('เริ่มรอบนับแล้ว'); kdRefreshViews();
     }, function (err) { toast(err.message, 3000); $('kdrOk').disabled = false; });
@@ -8063,7 +8065,7 @@ function kdReopenLast(loc) {
     '<div class="actions"><button class="btn" id="mCancel">ยกเลิก</button><button class="btn danger" id="mOk">🔓 เปิดกลับ</button></div>');
   $('mCancel').onclick = closeModal;
   $('mOk').onclick = function () {
-    if (!mine && $('roPin').value.trim() !== ADMIN_PIN) { beep(false); toast('รหัสแอดมินไม่ถูกต้อง', 2500); $('roPin').value = ''; $('roPin').focus(); return; }
+    if (!mine && !adminPinOk($('roPin').value.trim())) { beep(false); toast('รหัสแอดมินไม่ถูกต้อง', 2500); $('roPin').value = ''; $('roPin').focus(); return; }
     var btn = this; btn.disabled = true; btn.textContent = 'กำลังเปิด…';
     api('markBinCounted', loc, false, S.user + (mine ? '' : ' (แอดมิน)'), n > 1 ? 2 : 1).then(function (d) {
       setKdCount(d); closeModal(); kdRefreshViews();
@@ -8364,7 +8366,7 @@ function kdAdminMoveScans(loc) {
       .map(function (c) { return items[Number(c.getAttribute('data-mvi'))].id; });
     if (!ids.length) { toast('ยังไม่ได้เลือกรายการ', 2500); return; }
     if (!d || d === loc || locLocked(d)) { beep(false); toast('ช่องปลายทางไม่ถูกต้อง', 2500); return; }
-    if (pin !== ADMIN_PIN) { beep(false); toast('รหัสแอดมินไม่ถูกต้อง', 2500); $('amPin').value = ''; $('amPin').focus(); return; }
+    if (!adminPinOk(pin)) { beep(false); toast('รหัสแอดมินไม่ถูกต้อง', 2500); $('amPin').value = ''; $('amPin').focus(); return; }
     var pass = Number($('amPass').value) || kdCurrentPass(d);
     $('amOk').disabled = true;
     api('adminMoveCountScans', ids, d, pass, S.user, pin).then(function (r) {

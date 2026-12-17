@@ -19,7 +19,7 @@ const TZ = 'Asia/Bangkok';
 const MAX_BATCH = 50;
 
 // ======================= Web App =======================
-const API_ACTIONS = { ping: ping, getTagCountSummary: getTagCountSummary, outScan: outScan, undoOut: undoOut, findLotPkgAt: findLotPkgAt, getOpenJobs: getOpenJobs, saveScans: saveScans, listScans: listScans, deleteScan: deleteScan, updateQty: updateQty, updateLocation: updateLocation, findByQr: findByQr, findSamePkg: findSamePkg, findPackage: findPackage, getScans: getScans, getTimeline: getTimeline, endCountRound: endCountRound, getCellHistory: getCellHistory, getPartPackages: getPartPackages, getLocationMap: getLocationMap, getLocationEvents: getLocationEvents,
+const API_ACTIONS = { verifyAdminPin: verifyAdminPin, ping: ping, getTagCountSummary: getTagCountSummary, outScan: outScan, undoOut: undoOut, findLotPkgAt: findLotPkgAt, getOpenJobs: getOpenJobs, saveScans: saveScans, listScans: listScans, deleteScan: deleteScan, updateQty: updateQty, updateLocation: updateLocation, findByQr: findByQr, findSamePkg: findSamePkg, findPackage: findPackage, getScans: getScans, getTimeline: getTimeline, endCountRound: endCountRound, getCellHistory: getCellHistory, getPartPackages: getPartPackages, getLocationMap: getLocationMap, getLocationEvents: getLocationEvents,
   uploadPhoto: uploadPhoto, getPhoto: getPhoto, getScanPhotos: getScanPhotos, deletePhoto: deletePhoto,
   getCountState: getCountState, getCountSync: getCountSync, getTagActive: getTagActive, getPartKeywords: getPartKeywords, addPartKeywords: addPartKeywords, deletePartKeyword: deletePartKeyword, adminSplitPass: adminSplitPass, adminMoveLocPrefix: adminMoveLocPrefix, adminMoveCountScans: adminMoveCountScans, activateTag: activateTag, setTagActPhoto: setTagActPhoto, setCountAdopt: setCountAdopt, adminDeleteCountScans: adminDeleteCountScans, adminEditCountScans: adminEditCountScans, adminTransferCountToMap: adminTransferCountToMap, adminRestoreXferRemoved: adminRestoreXferRemoved, setCountRound: setCountRound, getCountRoundView: getCountRoundView, setCountBase: setCountBase, markBinCounted: markBinCounted, getKingdeeMoves: getKingdeeMoves, getBinAges: getBinAges,
   saveCountScans: saveCountScans, getCountScans: getCountScans, listCountRounds: listCountRounds, deleteCountRound: deleteCountRound, deleteCountScan: deleteCountScan, repairDeletedClosures: repairDeletedClosures, updateCountQty: updateCountQty, updateCountNote: updateCountNote, updateCountLocation: updateCountLocation,
@@ -1812,7 +1812,7 @@ function getTagCountSummary() {
 }
 
 // ===== รอบนับที่ผ่านมา: รายการรอบ + ลบทั้งรอบ (ต้องใส่รหัสแอดมิน) =====
-const COUNT_ADMIN_PIN = '4321';
+const COUNT_ADMIN_PIN = String(PropertiesService.getScriptProperties().getProperty('ADMIN_PIN') || '4321').trim(); // local: Script Property ADMIN_PIN
 /** สรุปทุกรอบที่มีข้อมูลในชีต CountScans (ไม่รวมรายการที่ลบแล้ว) · เรียงใหม่สุดก่อน */
 function listCountRounds() {
   const cur = countRound_(), curStart = (cur && cur.start) || '';
@@ -3630,4 +3630,13 @@ function getOpenJobs(force) {
   const out = { jobs: jobs, at: fmt_(new Date()), yod: Object.keys(yod).length };
   try { cache.put(JOB_CACHE_KEY, JSON.stringify(out), 600); } catch (e) { /* ใหญ่เกินแคช → ข้าม */ }
   return out;
+}
+
+// ===== local: ตรวจรหัสแอดมินที่เซิร์ฟเวอร์ (ผิด 5 ครั้งใน 10 นาที → ล็อก) / Server-side admin PIN check =====
+function verifyAdminPin(pin) {
+  const cache = CacheService.getScriptCache(), k = 'adm_pin_fail', n = Number(cache.get(k)) || 0;
+  if (n >= 5) throw new Error('ใส่รหัสผิดหลายครั้ง รอ 10 นาที / Too many wrong PINs, wait 10 min');
+  if (String(pin || '').trim() !== COUNT_ADMIN_PIN) { cache.put(k, String(n + 1), 600); Utilities.sleep(700); throw new Error('รหัสแอดมินไม่ถูกต้อง'); }
+  cache.remove(k);
+  return { ok: true };
 }
