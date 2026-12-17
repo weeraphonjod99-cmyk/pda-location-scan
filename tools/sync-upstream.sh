@@ -10,7 +10,7 @@ git fetch -q "$UPSTREAM" main
 NEW=$(git rev-parse FETCH_HEAD)
 if [ "$LAST" = "$NEW" ]; then echo "ไม่มีอัปเดต / Up to date ($NEW)"; echo "changed=false" >> "${GITHUB_OUTPUT:-/dev/null}"; exit 0; fi
 git cat-file -e "$LAST^{commit}" || { echo "หา commit เดิมไม่เจอ / Last synced commit $LAST not found upstream"; exit 1; }
-EXCL=(':!.github' ':!js/locations.js' ':!.upstream-sha' ':!tools/apply-local.py' ':!tools/sync-upstream.sh' ':!tools/build-locations-grid.py')
+EXCL=(':!.github' ':!js/locations.js' ':!.upstream-sha' ':!tools/apply-local.py' ':!tools/sync-upstream.sh' ':!tools/build-locations-grid.py' ':!css/local.css' ':!js/local-layout.js')
 git diff --binary "$LAST" "$NEW" -- . "${EXCL[@]}" > "${RUNNER_TEMP:-/tmp}/upstream.patch"
 if [ -s "${RUNNER_TEMP:-/tmp}/upstream.patch" ]; then
   git apply --3way --whitespace=nowarn "${RUNNER_TEMP:-/tmp}/upstream.patch" || true

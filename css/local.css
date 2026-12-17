@@ -1,0 +1,16 @@
+/* ปรับหน้าตาเฉพาะคลังของเรา (ไม่ถูกทับตอนดึงฟังก์ชันจากต้นฉบับ) / Our own layout tweaks, kept across upstream syncs */
+
+/* ผัง / นับสต๊อก: ทุกแถวของโซนต่อกันเป็นเส้นเดียว เลื่อนซ้าย-ขวา / All racks of a zone in one continuous line */
+.rack-line { display: flex; gap: 4px; overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 6px; margin-bottom: 8px; }
+.rack-line > .rack { flex: 0 0 auto; margin-bottom: 0; }
+.rack-line .rack-scroll { overflow: visible; }
+.rack-line .rack-grid { width: auto; min-width: 0; table-layout: auto; }
+.rack-line .rack-grid td { width: 46px; min-width: 46px; }
+#mapOut > .rack-line, .zone-col > .rack-line { grid-column: 1 / -1; min-width: 0; }
+/* จอคอม: ย่อช่องให้เห็นทั้งเส้นในจอเดียว / Desktop: shrink cells so the whole line fits */
+@media (min-width: 1000px) {
+  .rack-line > .rack { flex: 1 0 auto; padding: 4px; }
+  .rack-line .rack-grid { width: 100%; }
+  .rack-line .rack-grid td { width: auto; min-width: 28px; }
+  .rack-line { gap: 3px; }
+}
