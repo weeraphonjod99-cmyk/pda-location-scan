@@ -2976,14 +2976,14 @@ function scrapCreate(p) {
       if (same) return scrapToClient_(same);
     }
     const now = new Date();
-    const day = Utilities.formatDate(now, TZ, 'yyyy-MM-dd');
+    const day = workShift_(fmt_(now)).date; // วันทำงาน 08:00 – 07:59 ของอีกวัน (ตี 3 = พาเลทของเมื่อวาน)
     let seq = 0;
     rows.forEach(function (r) {
       const d = r.pallet_date instanceof Date ? Utilities.formatDate(r.pallet_date, TZ, 'yyyy-MM-dd') : String(r.pallet_date);
       if (d === day) seq = Math.max(seq, Number(r.seq) || 0);
     });
     seq++;
-    const id = Utilities.formatDate(now, TZ, 'ddMMyyyy') + '-' + seq;
+    const id = day.slice(8, 10) + day.slice(5, 7) + day.slice(0, 4) + '-' + seq;
     const rec = { pallet_id: id, pallet_date: day, seq: seq, created_at: now, created_by: by, device: clean_(p.device, 60),
                   scrap_type: clean_(p.scrap_type, 60), source: clean_(p.source, 80), weight_kg: weight, note: clean_(p.note, 300),
                   status: 'stock', client_id: clientId, department: dept };

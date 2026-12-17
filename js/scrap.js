@@ -40,7 +40,7 @@ function renderScrap() {
   $('main').innerHTML =
     '<section class="scrap-top">' +
       '<button class="btn primary save-btn" id="scNew">＋ สร้างพาเลทใหม่</button>' +
-      '<div class="scan-box"><input id="scFind" class="field" placeholder="สแกน / พิมพ์เลขพาเลท เช่น ' + esc(scrapIdOf(new Date(), 1)) + '" autocomplete="off" enterkeyhint="search">' +
+      '<div class="scan-box"><input id="scFind" class="field" placeholder="สแกน / พิมพ์เลขพาเลท เช่น ' + esc(scrapIdOf(new Date(workDay() + 'T12:00:00'), 1)) + '" autocomplete="off" enterkeyhint="search">' +
         '<button class="btn" id="scFindGo">เปิด</button></div>' +
     '</section>' +
     '<section class="filters">' +
@@ -256,7 +256,7 @@ function openScrapCreate() {
   if (!S.user) { openUserModal(); return; }
   var last = storeJson('pda_scrap_last') || {};
   openModal('<h3>＋ สร้างพาเลท Scrap</h3>' +
-    '<p class="muted small">เลขพาเลทออกให้อัตโนมัติ (วันที่-ลำดับ เช่น ' + esc(scrapIdOf(new Date(), 1)) + ') · ต้องต่ออินเทอร์เน็ต</p>' +
+    '<p class="muted small">เลขพาเลทออกให้อัตโนมัติ (วันที่-ลำดับ เช่น ' + esc(scrapIdOf(new Date(workDay() + 'T12:00:00'), 1)) + ') · ต้องต่ออินเทอร์เน็ต</p>' +
     '<label>แผนก</label>' + scrapDeptSelect(last.dept || '') +
     '<label>ประเภท Scrap</label>' + scrapTypeSeg(last.type || '') +
     '<label>ที่มา / ไลน์ผลิต <span class="muted small">(ถ้ามี)</span></label><input id="scSrc" class="field" list="scSrcList" autocomplete="off" value="' + esc(last.source || '') + '">' + sourceList() +

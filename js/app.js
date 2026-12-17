@@ -1,7 +1,7 @@
 // ======================= PDA Location Scan — หน้าจอหลัก =======================
 // ใช้กับ Zebra DataWedge แบบ Keystroke output + ENTER: ค่าที่สแกนจะถูก "พิมพ์" ลงช่องสแกนแล้วกด Enter ให้เอง
 
-var APP_VERSION = '20261216-1911'; // ตั้งโดย tools/bump-version.py
+var APP_VERSION = '20261217-0850'; // ตั้งโดย tools/bump-version.py
 var MAX_RECENT = 200;
 var SYNC_BATCH = 20;
 
@@ -81,7 +81,9 @@ function bomSearch(q) {
   }
   return out;
 }
-function today() { var d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+// "วันนี้" = วันทำงาน (08:00 – 07:59 ของอีกวัน) · calToday = วันตามปฏิทิน (ใช้แสดงเวลา)
+function today() { return workDay(); }
+function calToday() { var d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
 function hhmm(iso) {
   if (!iso) return '';
   if (/^\d{4}-\d\d-\d\d \d\d:\d\d/.test(iso)) return iso.slice(11, 19);
@@ -531,7 +533,7 @@ function renderRecent() {
   var t = today();
   var savedToday = list.filter(function (r) {
     var d = new Date(r.scanned_at);
-    return r.status === 'saved' && !isNaN(d) && d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) === t;
+    return r.status === 'saved' && !isNaN(d) && workDay(d) === t;
   }).length;
   if ($('count')) $('count').textContent = (stMode ? 'นับวันนี้ ' : 'วันนี้บันทึก ') + savedToday + ' รายการ';
   renderKdLoc();
@@ -8084,7 +8086,7 @@ function kdAccuracyModal() {
 function kdCntTimeHtml(c) {
   if (!c || !c.t0) return '';
   function f(t, d0) { var d = t.slice(0, 10), hm = t.slice(11, 16); return d === d0 ? hm : Number(t.slice(8, 10)) + '/' + Number(t.slice(5, 7)) + ' ' + hm; }
-  var td = today(), a = f(c.t0, td), b = c.t1 && c.t1 !== c.t0 ? f(c.t1, c.t0.slice(0, 10)) : '';
+  var td = calToday(), a = f(c.t0, td), b = c.t1 && c.t1 !== c.t0 ? f(c.t1, c.t0.slice(0, 10)) : '';
   return '<br><span class="small muted">🕒 ' + esc(a) + (b ? '–' + esc(b) : '') + '</span>';
 }
 // เวลา (ไทย) รูปแบบ วัน HH:MM:SS ของรายการสแกน — ใช้ใน breakdown ทีละรายการ
