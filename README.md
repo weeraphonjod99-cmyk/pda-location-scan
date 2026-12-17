@@ -247,3 +247,6 @@ dev/                           เซิร์ฟเวอร์ + Apps Script �
 
 The admin PIN is not in the code. Set it in Apps Script: **Project Settings → Script Properties → `ADMIN_PIN`**.
 Until it is set, `4321` is used. Five wrong PINs within 10 minutes lock entry for 10 minutes.
+
+เปลี่ยนรหัสจากในแอปได้: กด 🔒 → ใส่รหัส → กด 🔒 อีกครั้ง → **🔑 เปลี่ยนรหัสแอดมิน**
+Or change it in the app: tap 🔒 → enter the PIN → tap 🔒 again → **🔑 Change PIN**.
