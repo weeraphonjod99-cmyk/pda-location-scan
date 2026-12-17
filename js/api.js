@@ -47,7 +47,7 @@ function api(action) {
     return fetch(withNonce(url), {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action: action, args: args }),
+      body: JSON.stringify({ action: action, args: args, geo: (typeof geoForApi === 'function' ? geoForApi() : null), auth: store('pda_user_tok') || '' }),
       redirect: 'follow',
       cache: 'no-store',
       signal: ctrl ? ctrl.signal : undefined
