@@ -139,10 +139,49 @@
     return '<div class="geo-saved"><div><b>📌 ตำแหน่งที่บันทึกไว้</b> · ' + (sv.on ? '<b style="color:#15803d">🟢 เปิดล็อกอยู่</b>' : '<span class="muted">⚪ ปิดอยู่</span>') + '</div>' +
       '<div class="small">' + ll + ' · รัศมี <b>' + sv.r + ' ม.</b>' + (sv.by || sv.at ? ' · บันทึกโดย ' + esc(sv.by || '-') + ' ' + esc(String(sv.at || '').slice(0, 16)) : '') + '</div>' +
       (f ? '<div class="small">เครื่องนี้ห่างจากจุดนี้ ' + Math.round(dist(f.lat, f.lng, sv.lat, sv.lng)) + ' ม. (±' + f.acc + ' ม.)</div>' : '') +
-      '<iframe class="geo-map" loading="lazy" referrerpolicy="no-referrer" src="https://maps.google.com/maps?q=' + ll + '&z=17&output=embed"></iframe>' +
+      '<div class="geo-map" id="gfMap"></div>' +
+      '<div class="small muted geo-leg"><span class="geo-lg geo-lg-r"></span> พื้นที่ใช้งาน (รัศมี ' + sv.r + ' ม.) · <span class="geo-lg geo-lg-p"></span> ค่าที่กำลังแก้ (ยังไม่บันทึก) · <span class="geo-lg geo-lg-me"></span> เครื่องนี้</div>' +
       '<a class="small" href="https://www.google.com/maps/search/?api=1&query=' + ll + '" target="_blank" rel="noopener">เปิดใน Google Maps ↗</a></div>';
   }
+  // แผนที่ + วงรัศมี (Leaflet + OpenStreetMap / ภาพดาวเทียม) · โหลดไม่ได้ → ใช้ Google Maps แบบฝัง (ไม่มีวง)
+  var LF = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.';
+  function loadLeaflet() {
+    if (window.L && L.map) return Promise.resolve();
+    if (!document.querySelector('link[data-lf]')) { var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = LF + 'css'; l.setAttribute('data-lf', '1'); document.head.appendChild(l); }
+    return loadScriptOnce(LF + 'js');
+  }
+  function drawMap(sv) {
+    var el = $('gfMap'); if (!el || !sv) return;
+    if (GEO.map) { try { GEO.map.remove(); } catch (e) {} GEO.map = null; }
+    loadLeaflet().then(function () {
+      if (!$('gfMap') || $('gfMap') !== el) return;
+      var c = [sv.lat, sv.lng], m = L.map(el, { zoomControl: true, attributionControl: true }).setView(c, 16);
+      var osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' });
+      var sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: '© Esri' });
+      sat.addTo(m); L.control.layers({ 'ดาวเทียม': sat, 'แผนที่': osm }, null, { position: 'topright' }).addTo(m);
+      var circ = L.circle(c, { radius: sv.r, color: '#2563eb', weight: 2, fillColor: '#3b82f6', fillOpacity: 0.15 }).addTo(m);
+      L.marker(c).addTo(m).bindTooltip('จุดที่บันทึก');
+      if (GEO.fix) L.circleMarker([GEO.fix.lat, GEO.fix.lng], { radius: 7, color: '#fff', weight: 2, fillColor: '#16a34a', fillOpacity: 1 }).addTo(m).bindTooltip('เครื่องนี้ (±' + GEO.fix.acc + ' ม.)');
+      m.fitBounds(circ.getBounds(), { padding: [12, 12] });
+      GEO.map = m; GEO.preview = null; previewMap();
+      setTimeout(function () { try { m.invalidateSize(); } catch (e) {} }, 300);
+    }, function () {
+      if ($('gfMap') === el) el.outerHTML = '<iframe class="geo-map" loading="lazy" referrerpolicy="no-referrer" src="https://maps.google.com/maps?q=' + sv.lat + ',' + sv.lng + '&z=17&output=embed"></iframe>';
+    });
+  }
+  // แก้พิกัด/รัศมีในช่อง → แสดงวงประ (ยังไม่บันทึก) ให้เห็นก่อนกดบันทึก
+  function previewMap() {
+    var m = GEO.map, sv = GEO.saved; if (!m || !$('gfLat')) return;
+    var lat = Number($('gfLat').value), lng = Number($('gfLng').value), r = Number($('gfR').value);
+    if (GEO.preview) { m.removeLayer(GEO.preview); GEO.preview = null; }
+    if (!(isFinite(lat) && isFinite(lng) && (lat || lng) && r >= 30)) return;
+    if (sv && Math.abs(lat - sv.lat) < 1e-7 && Math.abs(lng - sv.lng) < 1e-7 && r === sv.r) return;
+    GEO.preview = L.circle([lat, lng], { radius: r, color: '#f97316', weight: 2, dashArray: '6 6', fillOpacity: 0.05 }).addTo(m);
+    try { m.fitBounds(GEO.preview.getBounds().extend([sv.lat, sv.lng]), { padding: [12, 12] }); } catch (e) {}
+  }
   window.openGeoSettings = function () {
+    if (!adminOn()) { adminAsk(function () { openGeoSettings(); }); return; } // เฉพาะแอดมิน
+    adminTouch();
     var sv = GEO.saved || storeJson('pda_geo_saved');
     var c = sv || storeJson('pda_geo_last') || { lat: '', lng: '', r: 300 };
     openModal('<h3>📍 พื้นที่ใช้งาน (GPS)</h3>' +
@@ -159,13 +198,18 @@
       '<label>🔒 รหัสแอดมิน</label><input id="gfPin" class="field" type="password" inputmode="numeric" autocomplete="off">' +
       '<div class="actions"><button class="btn primary" id="gfSave">บันทึก</button><button class="btn" id="mCancel">ปิด</button></div>');
     $('mCancel').onclick = closeModal;
-    api('getGeofence').then(function (d) { setCfg(d); if ($('gfSaved')) $('gfSaved').innerHTML = savedHtml(GEO.saved); }, function () {});
+    drawMap(sv);
+    ['gfLat', 'gfLng', 'gfR'].forEach(function (id) { $(id).addEventListener('input', previewMap); });
+    api('getGeofence').then(function (d) {
+      var was = JSON.stringify(GEO.saved); setCfg(d);
+      if ($('gfSaved') && JSON.stringify(GEO.saved) !== was) { $('gfSaved').innerHTML = savedHtml(GEO.saved); drawMap(GEO.saved); }
+    }, function () {});
     var f = GEO.fix;
     if (f && GEO.cfg.on) $('gfOut').innerHTML = 'เครื่องนี้ห่างจากจุดที่ตั้งไว้ ' + Math.round(dist(f.lat, f.lng, GEO.cfg.lat, GEO.cfg.lng)) + ' ม. (±' + f.acc + ' ม.) — ' + (inside(f) ? '✅ อยู่ในพื้นที่' : '🚫 นอกพื้นที่');
     $('gfHere').onclick = function () {
       var b = this; b.disabled = true; $('gfOut').textContent = 'กำลังหาตำแหน่ง…';
       GEO.getOnce().then(function (p) {
-        b.disabled = false; $('gfLat').value = p.lat.toFixed(6); $('gfLng').value = p.lng.toFixed(6);
+        b.disabled = false; $('gfLat').value = p.lat.toFixed(6); $('gfLng').value = p.lng.toFixed(6); previewMap();
         $('gfOut').innerHTML = '✅ ได้ตำแหน่งแล้ว (ความแม่นยำ ±' + p.acc + ' ม.)' + (p.acc > 100 ? ' — <b>ยังไม่แม่น</b> รอสักครู่แล้วกดอีกครั้ง' : '');
       }, function (e) { b.disabled = false; $('gfOut').textContent = '✖ ' + e.message; });
     };
@@ -178,7 +222,7 @@
       api('setGeofence', cfg, S.user || '', $('gfPin').value.trim()).then(function (d) {
         if (d.on) storeJson('pda_geo_last', { lat: d.lat, lng: d.lng, r: d.r });
         setCfg(d); start(); b.disabled = false; $('gfPin').value = '';
-        $('gfSaved').innerHTML = savedHtml(GEO.saved); $('gfSaved').scrollIntoView({ block: 'start', behavior: 'smooth' });
+        $('gfSaved').innerHTML = savedHtml(GEO.saved); drawMap(GEO.saved); $('gfSaved').scrollIntoView({ block: 'start', behavior: 'smooth' });
         toast(d.on ? '📍 เปิดล็อกพื้นที่แล้ว (รัศมี ' + d.r + ' ม.)' : 'ปิดล็อกพื้นที่แล้ว', 3000);
       }, function (e) { b.disabled = false; toast(e.message, 4000); });
     };

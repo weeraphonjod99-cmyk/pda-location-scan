@@ -1296,3 +1296,60 @@ body.tv-mode .map-zone-dock { display: none !important; }
 .u-stat th, .u-stat td { border-bottom: 1px solid #e2e8f0; padding: 5px 6px; text-align: right; white-space: nowrap; }
 .u-stat th:first-child, .u-stat td:first-child { text-align: left; }
 .u-stat tfoot th { border-top: 2px solid #94a3b8; }
+.geo-map { position: relative; z-index: 0; }
+.geo-leg { margin-top: 2px; }
+.geo-lg { display: inline-block; width: 12px; height: 12px; border-radius: 50%; vertical-align: -1px; margin-right: 2px; }
+.geo-lg-r { background: rgba(59,130,246,.25); border: 2px solid #2563eb; }
+.geo-lg-p { border: 2px dashed #f97316; }
+.geo-lg-me { background: #16a34a; border: 2px solid #fff; box-shadow: 0 0 0 1px #16a34a; }
+.pchip.pchip-err { border-color: #f87171; background: #fef2f2; color: #991b1b; }
+/* 🏢 เลือกหลายกอง → กำหนดแผนก */
+.tag-selbar { margin: 6px 0; }
+.tag-selbox { border: 1px solid #93c5fd; background: #eff6ff; border-radius: 10px; padding: 6px 8px; }
+.tag-selbtns { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
+.tag-seg { display: inline-flex; border: 1px solid #93c5fd; border-radius: 999px; overflow: hidden; }
+.tag-seg .tag-chip { border: 0; border-radius: 0; margin: 0; }
+.tag-chip { border: 1px solid var(--line, #d6dbe3); background: #fff; color: #374151; border-radius: 999px; padding: 4px 10px; font-size: 13px; margin: 2px 2px 2px 0; }
+.tag-chip.on { background: #2563eb; border-color: #2563eb; color: #fff; }
+.tag-dfil { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin: 4px 0 6px; }
+.tag-grid .tag-t { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; position: relative; }
+.tag-t .tag-dp { font-style: normal; font-size: 10px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 3px; border-radius: 4px; background: rgba(0,0,0,.08); margin-top: 1px; }
+.tag-grid.tag-selmode .tag-t { opacity: .75; }
+.tag-grid.tag-selmode .tag-t.tag-sel { opacity: 1; outline: 3px solid #f59e0b; outline-offset: -1px; box-shadow: 0 0 0 2px #fff inset; }
+.tag-grid.tag-selmode .tag-t.tag-sel::after { content: '✓'; position: absolute; top: 1px; right: 4px; font-size: 12px; font-weight: 800; color: #b45309; }
+.tag-dlist { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+
+/* Dashboard นับสต๊อก (ยอดรวมต่อพาร์ท) */
+.stk-dash-btn { width: 100%; margin: 6px 0; font-weight: 700; }
+.sdb { grid-column: 1 / -1; grid-row: 1 / -1; width: 100%; padding: 8px 10px 40px; max-width: 1200px; margin: 0 auto; box-sizing: border-box; }
+.sdb-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 4px; }
+.sdb-head h2 { margin: 0; font-size: 20px; }
+.sdb-stats { grid-template-columns: repeat(6, 1fr); margin-top: 8px; }
+@media (max-width: 700px) { .sdb-stats { grid-template-columns: repeat(3, 1fr); } }
+.sdb-ok { color: var(--green) !important; } .sdb-short { color: #c62828 !important; } .sdb-over { color: #6a1b9a !important; }
+.sdb-bar { display: block; height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; margin: 3px 0 1px; min-width: 60px; }
+.sdb-bar i { display: block; height: 100%; background: var(--green); }
+.sdb-bar-big { height: 10px; margin: 0 0 8px; }
+.sdb-sort { width: auto; flex: 0 0 auto; }
+.sdb-t { width: 100%; }
+.sdb-t tr.sdbr-short td.sdb-no { border-left: 4px solid #c62828; }
+.sdb-t tr.sdbr-over td.sdb-no { border-left: 4px solid #6a1b9a; }
+.sdb-t tr.sdbr-ok td.sdb-no { border-left: 4px solid var(--green); }
+.sdb-t td { vertical-align: top; }
+.sdb-scroll { overflow-x: auto; }
+.sdb-bar2 { flex-wrap: wrap; } .sdb-bar2 #sdbQ { flex: 1 1 220px; min-width: 0; }
+@media (max-width: 700px) {
+  .sdb-t { font-size: 12px; } .sdb-t td, .sdb-t th { padding: 4px 3px; }
+  .sdb-t td:nth-child(2) { min-width: 110px; }
+  .sdb-t td, .sdb-t th { white-space: normal !important; } .sdb-t .sdb-bar { min-width: 40px; }
+  .sdb-bar2 #sdbQ { flex-basis: 100%; }
+}
+.sdb-skip { margin: 0 0 8px; }
+.sdb-skip-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 2px 12px; margin: 6px 0; }
+.sdb-skip-i { display: flex; align-items: center; gap: 6px; padding: 4px 2px; cursor: pointer; font-size: 14px; }
+.sdb-skip-i input { width: 18px; height: 18px; }
+.sdb-t { table-layout: auto !important; }
+.sdb-t .sdb-no { width: 40px !important; min-width: 0 !important; text-align: right; color: var(--muted); white-space: nowrap; padding-right: 8px; }
+.sdb-t th:nth-child(2) { width: 46%; }
+.sdb-prog { margin: 8px 0 12px; } .sdb-sec { margin: 12px 0 2px; font-weight: 700; font-size: 16px; }
+.draft-note { flex-wrap: wrap; } .draft-note #dNoteSel + #dNote { flex-basis: 100%; }

@@ -45,7 +45,7 @@ function asLocation(text) {
   var t = normalizeScan(text).toUpperCase();
   if (/^PUB-[A-Z0-9][A-Z0-9_-]{0,30}$/.test(t)) return t; // Public area: ป้ายเลขงาน (PUB-<เลขงาน>) ใช้เป็นช่องเสมือน
   if (LOCATION_SET[t]) return t;
-  if (/^[A-Z]{2}-\d{2}-\d{2}[A-Z]$/.test(t) && locLocked(t)) return t;   // ช่องที่ถูกตัดออกแล้ว → ให้ชั้นบนแจ้ง "ไม่มีจริงแล้ว"
+  if (/^(?:[A-Z]{2}-\d{2}(?:-\d{2}[A-Z]?)?|[A-Z]\d{2})$/.test(t) && locLocked(t)) return t;   // ช่องที่ถูกตัดออกแล้ว → ให้ชั้นบนแจ้ง "ไม่มีจริงแล้ว"
   return null;
 }
 

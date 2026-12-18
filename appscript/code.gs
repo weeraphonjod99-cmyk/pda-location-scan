@@ -25,7 +25,7 @@ const API_ACTIONS = { adminPinStatus: adminPinStatus, setAdminPin: setAdminPin, 
   saveCountScans: saveCountScans, getCountScans: getCountScans, listCountRounds: listCountRounds, deleteCountRound: deleteCountRound, deleteCountScan: deleteCountScan, repairDeletedClosures: repairDeletedClosures, updateCountQty: updateCountQty, updateCountNote: updateCountNote, updateCountLocation: updateCountLocation,
   getGeofence: getGeofence, setGeofence: setGeofence,
   getUserList: getUserList, userLogin: userLogin, adminListUsers: adminListUsers, adminSaveUser: adminSaveUser, adminDeleteUser: adminDeleteUser, adminSetUsersRequired: adminSetUsersRequired, adminImportUsers: adminImportUsers, adminUserStats: adminUserStats,
-  issueTagLabels: issueTagLabels, getTagLabels: getTagLabels, getHeights: getHeights, setHeights: setHeights,
+  issueTagLabels: issueTagLabels, getTagLabels: getTagLabels, setTagDepts: setTagDepts, getHeights: getHeights, setHeights: setHeights,
   getCountProfile: getCountProfile, saveCountProfile: saveCountProfile, saveCountSample: saveCountSample,
   scrapCreate: scrapCreate, scrapList: scrapList, scrapGet: scrapGet, scrapUpdate: scrapUpdate, scrapSetStatus: scrapSetStatus,
   scrapDelete: scrapDelete, scrapTimeline: scrapTimeline, scrapShipMany: scrapShipMany, scrapDepartments: scrapDepartments, scrapAddDepartment: scrapAddDepartment };
@@ -120,8 +120,9 @@ function doPost(e) {
     const req = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     const fn = API_ACTIONS[req.action];
     if (!fn) throw new Error('ไม่รู้จักคำสั่ง: ' + req.action);
-    if (!READ_ACTION_RE.test(String(req.action)) && req.action !== 'setGeofence') geoGuard_(req.geo); // นอกพื้นที่ปฏิบัติงาน → ไม่รับการบันทึก
-    if (!READ_ACTION_RE.test(String(req.action)) && !/^(userLogin|admin)/.test(String(req.action)) && req.action !== 'setGeofence') userGuard_(req.auth); // บังคับล็อกอิน → ต้องมี token ที่ยังใช้ได้
+    const isRead = READ_ACTION_RE.test(String(req.action)) || /^scrap(List|Get|Timeline|Departments)$/.test(String(req.action)); // ดูข้อมูลอย่างเดียว → ไม่ตรวจพื้นที่/ล็อกอิน
+    if (!isRead && req.action !== 'setGeofence') geoGuard_(req.geo); // นอกพื้นที่ปฏิบัติงาน → ไม่รับการบันทึก
+    if (!isRead && !/^(userLogin|admin)/.test(String(req.action)) && req.action !== 'setGeofence') userGuard_(req.auth); // บังคับล็อกอิน → ต้องมี token ที่ยังใช้ได้
     out = { ok: true, data: fn.apply(null, Array.isArray(req.args) ? req.args : []) };
     if (!READ_ACTION_RE.test(String(req.action))) bumpCountVer_(); // มีการเขียน → เครื่องอื่นรู้ทันทีว่าต้องดึงใหม่
   } catch (err) {
@@ -1289,7 +1290,7 @@ function heightSheet_() {
 }
 /** { cells: {loc: cm}, parts: {part: cm} } · แถวล่าสุดชนะ · cm ว่าง = ลบค่า */
 function getHeights() {
-  const out = { cells: {}, parts: {}, packs: {}, hide: {}, whs: {} }, sh = book_().getSheetByName(HEIGHT_SHEET);
+  const out = { cells: {}, parts: {}, packs: {}, hide: {}, whs: {}, skip: {} }, sh = book_().getSheetByName(HEIGHT_SHEET);
   if (!sh || sh.getLastRow() < 2) return out;
   sh.getRange(2, 1, sh.getLastRow() - 1, 3).getValues().forEach(function (r) {
     if (String(r[0]) === 'wh') { // คลังของช่อง (ข้อความ) · ว่าง = ไม่กำหนด
@@ -1297,7 +1298,7 @@ function getHeights() {
       if (c) { if (w) out.whs[c] = w; else delete out.whs[c]; }
       return;
     }
-    const m = String(r[0]) === 'part' ? out.parts : String(r[0]) === 'cell' ? out.cells : String(r[0]) === 'pack' ? out.packs : String(r[0]) === 'hide' ? out.hide : null; if (!m) return;
+    const m = String(r[0]) === 'part' ? out.parts : String(r[0]) === 'cell' ? out.cells : String(r[0]) === 'pack' ? out.packs : String(r[0]) === 'hide' ? out.hide : String(r[0]) === 'skip' ? out.skip : null; if (!m) return;
     const k = String(r[1] || '').toUpperCase(), v = r[2] === '' || r[2] == null ? '' : Number(r[2]);
     if (!k) return;
     if (v === '' || !(v > 0)) delete m[k]; else m[k] = v;
@@ -1307,14 +1308,15 @@ function getHeights() {
 /** ตั้ง/ลบ ความสูงหลายช่อง (หรือหลายพาร์ท) ครั้งเดียว · cm = '' → ลบค่า · ต้องใช้รหัสแอดมิน */
 function setHeights(kind, keys, cm, by, pin) {
   if (String(pin || '') !== COUNT_ADMIN_PIN) throw new Error('รหัสแอดมินไม่ถูกต้อง');
-  kind = kind === 'part' || kind === 'pack' || kind === 'hide' || kind === 'wh' ? kind : 'cell';   // wh = คลังของช่อง (ชื่อคลัง, '' = ไม่กำหนด)   // hide = Location ที่แอดมินลบ (1 = ลบ, '' = กู้คืน)   // pack = Packing std (ชิ้น/กล่อง) ที่แอดมินแก้เอง
+  kind = kind === 'part' || kind === 'pack' || kind === 'hide' || kind === 'wh' || kind === 'skip' ? kind : 'cell';   // skip = คลังที่ไม่ต้องนับสต๊อก (key = รหัส CK หรือชื่อคลัง · 1 = ไม่นับ, '' = นับ)
+    // wh = คลังของช่อง (ชื่อคลัง, '' = ไม่กำหนด)   // hide = Location ที่แอดมินลบ (1 = ลบ, '' = กู้คืน)   // pack = Packing std (ชิ้น/กล่อง) ที่แอดมินแก้เอง
   const list = (Array.isArray(keys) ? keys : [keys]).map(function (k) { return clean_(k, 60).toUpperCase(); }).filter(String).slice(0, 3000);
-  if (!list.length) throw new Error('ยังไม่ได้เลือก' + (kind === 'cell' || kind === 'hide' || kind === 'wh' ? 'ช่อง' : 'พาร์ท'));
+  if (!list.length) throw new Error('ยังไม่ได้เลือก' + (kind === 'skip' ? 'คลัง' : kind === 'cell' || kind === 'hide' || kind === 'wh' ? 'ช่อง' : 'พาร์ท'));
   let v = '';
   if (kind === 'wh') { v = clean_(cm, 80); if (/^[=+\-@]/.test(v)) v = "'" + v; } // กันชีตตีความเป็นสูตร
   else if (cm !== '' && cm != null) {
     v = Math.round(Number(cm) * 1000) / 1000;
-    if (kind === 'hide') v = 1;
+    if (kind === 'hide' || kind === 'skip') v = 1;
     else if (kind === 'pack') { if (!(v > 0 && v <= 10000000)) throw new Error('Packing std ต้องมากกว่า 0'); }
     else { v = Math.round(v * 10) / 10; if (!(v > 0 && v <= 2000)) throw new Error('ความสูงต้องเป็น 1–2000 ซม.'); }
   }
@@ -1378,7 +1380,40 @@ function getTagActive(roundKey) {
   if (!/^\d{10}$/.test(roundKey)) throw new Error('รหัสรอบไม่ถูกต้อง');
   const act = tagActMap_(roundKey), pk = tagRows_(roundKey).length ? '' : tagPrevKey_(roundKey);
   if (pk) { const pa = tagActMap_(pk); Object.keys(pa).forEach(function (l) { act[l] = pa[l]; }); } // ป้ายชุดรอบก่อนที่ยังใช้อยู่
-  return { round_key: roundKey, active: act };
+  return { round_key: roundKey, active: act, depts: tagDeptMap_([roundKey, pk]) };
+}
+// ===== แผนกของกอง/พาเลท (เลือกหลายกองในผังแล้วกำหนดแผนก) · แถวล่าสุดชนะ · dept ว่าง = ล้าง =====
+const TAGDEPT_SHEET = 'TagDept';
+const TAGDEPT_HEADERS = ['at', 'location', 'department', 'by'];
+function tagDeptMap_(keys) {
+  const sh = book_().getSheetByName(TAGDEPT_SHEET), out = {};
+  if (!sh || sh.getLastRow() < 2) return out;
+  const pres = (keys || []).filter(String).map(function (k) { return 'TAG-' + k + '-'; });
+  sh.getRange(2, 1, sh.getLastRow() - 1, 3).getValues().forEach(function (r) {
+    const loc = String(r[1] || '').toUpperCase(), d = String(r[2] == null ? '' : r[2]).trim().replace(/^'/, '');
+    if (!pres.some(function (p) { return loc.indexOf(p) === 0; })) return;
+    if (d) out[loc] = d; else delete out[loc];
+  });
+  return out;
+}
+function setTagDepts(roundKey, locs, dept, by) {
+  roundKey = clean_(roundKey, 20); by = clean_(by, 60); dept = clean_(dept, 80);
+  if (!/^\d{10}$/.test(roundKey)) throw new Error('รหัสรอบไม่ถูกต้อง');
+  if (!by) throw new Error('กรุณาระบุชื่อ');
+  if (/^[=+\-@]/.test(dept)) dept = "'" + dept;
+  const list = (Array.isArray(locs) ? locs : [locs]).map(function (l) { return clean_(l, 40).toUpperCase(); })
+    .filter(function (l) { return /^TAG-\d{10}-[A-Z0-9][A-Z0-9_-]{0,12}$/.test(l); }).slice(0, 3000);
+  if (!list.length) throw new Error('ยังไม่ได้เลือกกอง');
+  const now = fmt_(new Date());
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const ss = book_();
+    let sh = ss.getSheetByName(TAGDEPT_SHEET);
+    if (!sh) { sh = ss.insertSheet(TAGDEPT_SHEET); sh.getRange(1, 1, sh.getMaxRows(), 4).setNumberFormat('@'); sh.getRange(1, 1, 1, 4).setValues([TAGDEPT_HEADERS]); sh.setFrozenRows(1); }
+    sh.getRange(sh.getLastRow() + 1, 1, list.length, 4).setValues(list.map(function (l) { return [now, l, dept, by]; }));
+  } finally { lock.releaseLock(); }
+  const pk = tagRows_(roundKey).length ? '' : tagPrevKey_(roundKey);
+  return { depts: tagDeptMap_([roundKey, pk]) };
 }
 /** สแกนป้ายตอนแปะ → จดว่า Active (ซ้ำได้ ไม่เขียนทับ) */
 function activateTag(roundKey, loc, by, photoSid, note) {
@@ -1489,7 +1524,7 @@ function countAdopt_(round) {
 function setCountAdopt(loc, pass, by, pin) {
   if (String(pin || '') !== COUNT_ADMIN_PIN) throw new Error('รหัสแอดมินไม่ถูกต้อง');
   loc = clean_(loc, 30);
-  if (!/^[A-Z]{2}-\d{2}-\d{2}[A-Z]$/.test(loc) && !/^(PUB|TAG)-[A-Z0-9][A-Z0-9_-]{0,30}$/.test(loc)) throw new Error('Location ไม่ถูกต้อง');
+  if (!/^(?:[A-Z]{2}-\d{2}(?:-\d{2}[A-Z]?)?|[A-Z]\d{2})$/.test(loc) && !/^(PUB|TAG)-[A-Z0-9][A-Z0-9_-]{0,30}$/.test(loc)) throw new Error('Location ไม่ถูกต้อง');
   pass = Math.max(0, Math.min(99, Math.floor(Number(pass) || 0)));
   const ss = book_();
   let sh = ss.getSheetByName(ADOPT_SHEET);
@@ -1549,7 +1584,7 @@ function getCountRoundView(roundStart) {
 /** กด / ยกเลิก "นับช่องนี้เสร็จ" · pass 2 = นับซ้ำ */
 function markBinCounted(loc, done, by, pass, mid) {
   loc = clean_(loc, 30); mid = clean_(mid, 64);
-  if (!/^[A-Z]{2}-\d{2}-\d{2}[A-Z]$/.test(loc) && !/^(PUB|TAG)-[A-Z0-9][A-Z0-9_-]{0,30}$/.test(loc)) throw new Error('Location ไม่ถูกต้อง');
+  if (!/^(?:[A-Z]{2}-\d{2}(?:-\d{2}[A-Z]?)?|[A-Z]\d{2})$/.test(loc) && !/^(PUB|TAG)-[A-Z0-9][A-Z0-9_-]{0,30}$/.test(loc)) throw new Error('Location ไม่ถูกต้อง');
   // ล็อกสั้น ๆ กันสองเครื่องเขียนแถวเดียวกันทับกัน · mid = รหัสคำสั่งจากเครื่อง (ส่งซ้ำได้ ไม่บันทึกซ้ำ)
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
@@ -2285,7 +2320,7 @@ function adminMoveCountScans(scanIds, newLoc, newPass, by, pin) {
   if (String(pin || '') !== COUNT_ADMIN_PIN) throw new Error('รหัสแอดมินไม่ถูกต้อง');
   const loc = clean_(newLoc, 40).toUpperCase(), who = clean_(by, 60);
   if (!who) throw new Error('กรุณาระบุชื่อ');
-  if (!/^[A-Z]{2}-\d{2}-\d{2}[A-Z]$/.test(loc) && !/^(PUB|TAG)-[A-Z0-9][A-Z0-9_-]{0,30}$/.test(loc)) throw new Error('Location ปลายทางไม่ถูกต้อง');
+  if (!/^(?:[A-Z]{2}-\d{2}(?:-\d{2}[A-Z]?)?|[A-Z]\d{2})$/.test(loc) && !/^(PUB|TAG)-[A-Z0-9][A-Z0-9_-]{0,30}$/.test(loc)) throw new Error('Location ปลายทางไม่ถูกต้อง');
   const pass = Math.max(1, Math.min(99, Math.floor(Number(newPass) || 1)));
   const want = {};
   (Array.isArray(scanIds) ? scanIds : [scanIds]).slice(0, 500).forEach(function (x) { want[clean_(x, 64)] = 1; });
@@ -2316,7 +2351,7 @@ function adminMoveCountScans(scanIds, newLoc, newPass, by, pin) {
 // ทำซ้ำได้: รายการที่โอนไปแล้วและยอดยังตรงกัน จะไม่ถูกแตะ
 const XFER_SHEET = 'CountTransfers';
 const XFER_HEADERS = ['at', 'round_start', 'location', 'pass', 'items', 'qty_total', 'removed', 'added', 'by'];
-const XFER_BIN_RE = /^[A-Z]{2}-\d{2}-\d{2}[A-Z]$/;
+const XFER_BIN_RE = /^(?:[A-Z]{2}-\d{2}(?:-\d{2}[A-Z]?)?|[A-Z]\d{2})$/;
 function xferSheet_() {
   const ss = book_();
   let sh = ss.getSheetByName(XFER_SHEET);
@@ -2587,7 +2622,7 @@ const KD_SNAP_SHEET = 'KingdeeSnap';
 const KD_SNAP_HEADERS = ['key', 'location', 'part_code', 'lot_no', 'qty', 'unit', 'part_name'];
 const KD_MOVE_SHEET = 'KingdeeMoves';
 const KD_MOVE_HEADERS = ['at', 'type', 'part_code', 'lot_no', 'location_from', 'location_to', 'qty', 'unit', 'part_name', 'detected_at'];
-const KD_BIN_RE = /^[A-Z]{2}-\d{2}-\d{2}[A-Z]$/;
+const KD_BIN_RE = /^(?:[A-Z]{2}-\d{2}(?:-\d{2}[A-Z]?)?|[A-Z]\d{2})$/;
 
 /** รันครั้งเดียวจาก editor: ขอสิทธิ์ + ตั้งเวลาดึงทุก 10 นาที + ดึงรอบแรก */
 function setupKingdeeTrigger() {
